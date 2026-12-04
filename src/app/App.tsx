@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { IconDefs } from '@/components/icons';
 import { BattleScreen } from '@/features/battle/BattleScreen';
 import { HowToPlay } from '@/features/menu/HowToPlay';
 import { MainMenu } from '@/features/menu/MainMenu';
@@ -39,6 +40,7 @@ export function App() {
   return (
     <SessionProvider session={boot.session}>
       <NoticeContext.Provider value={setNotice}>
+        <IconDefs />
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
           <MusicHost />
           <Routes>
