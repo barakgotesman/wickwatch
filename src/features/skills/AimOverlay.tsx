@@ -1,4 +1,5 @@
 import { FIELD } from '@/data/balance';
+import { SKILL_COLOR, SkillIcon } from '@/components/icons';
 import { useSession } from '@/hooks/useSession';
 import { t, type StringKey } from '@/i18n';
 import type { SkillId } from '@/types/game';
@@ -19,9 +20,15 @@ export function AimOverlay({ skill, onDone }: { skill: SkillId; onDone: () => vo
     session.dispatch({ type: 'useSkill', id: skill, x, y });
     onDone();
   };
+  const name = t(`skill.${skill}` as StringKey);
   return (
-    <div data-testid="aim-overlay" className="absolute inset-0 z-20 cursor-crosshair bg-sky-300/10" onPointerDown={place} role="button" aria-label={t('skill.aim', { name: t(`skill.${skill}` as StringKey) })}>
-      <div className="pointer-events-none mt-14 text-center text-sm font-semibold text-sky-100">{t('skill.aim', { name: t(`skill.${skill}` as StringKey) })}</div>
+    <div data-testid="aim-overlay" className="absolute inset-0 z-20 cursor-crosshair bg-sky-300/10" onPointerDown={place} role="button" aria-label={t('skill.aim', { name })}>
+      <div className="pointer-events-none mt-16 flex justify-center">
+        <span className="flex animate-pulse items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 ring-2" style={{ '--tw-ring-color': SKILL_COLOR[skill] } as React.CSSProperties}>
+          <SkillIcon id={skill} size={28} />
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="#bfe6ff" strokeWidth="2" /><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="#bfe6ff" strokeWidth="2" strokeLinecap="round" /></svg>
+        </span>
+      </div>
     </div>
   );
 }

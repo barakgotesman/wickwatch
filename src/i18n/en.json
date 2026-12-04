@@ -44,5 +44,17 @@
   "skill.cancel": "Cancel",
   "save.corrupt": "Save problem",
   "save.dismiss": "Dismiss",
-  "save.unavailable": "Progress could not be saved in this browser."
+  "save.unavailable": "Progress could not be saved in this browser.",
+  "task.open": "Tasks",
+  "task.close": "Close",
+  "task.claim": "Claim",
+  "task.hire": "Hire",
+  "task.rank": "Rank {n}",
+  "task.kill": "Defeat {n}",
+  "task.upgrade": "Level {n}",
+  "task.skill": "Use ×{n}",
+  "task.wave": "Reach wave {n}",
+  "task.done": "Done",
+  "task.claimed": "Claimed",
+  "hud.wave.aria": "Wave {wave}"
 }

@@ -18,10 +18,10 @@ test('first run: canvas renders, first coins arrive, first upgrade persists acro
   const flame = page.getByTestId('upgrade-flame');
   await expect(flame).toBeEnabled({ timeout: 20_000 });
   await flame.click();
-  await expect(flame).toContainText('Lv 1');
+  await expect(flame).toHaveAttribute('data-level', '1');
 
   await page.reload();
-  await expect(page.getByTestId('upgrade-flame')).toContainText('Lv 1');
+  await expect(page.getByTestId('upgrade-flame')).toHaveAttribute('data-level', '1');
   await expect(page.locator('[data-testid="battlefield"] canvas')).toHaveCount(1);
 
   expect(errors).toEqual([]);

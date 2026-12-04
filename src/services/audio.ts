@@ -119,6 +119,10 @@ export class AudioDirector {
       case 'upgradeBought': this.play('buy'); break;
       case 'watchmanHired': this.play('hire'); break;
       case 'watchmanStarred': this.play('star'); break;
+      case 'taskClaimed':
+        this.play('unlock');
+        this.play('coin');
+        break;
       default: break;
     }
   }

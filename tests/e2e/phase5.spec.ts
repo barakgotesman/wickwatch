@@ -36,6 +36,6 @@ test('hire a watchman, fire a skill, aim a targeted skill, and keep it all after
   await expect(page.getByTestId('skill-powderKeg')).toBeDisabled();
 
   await page.reload();
-  await expect(page.getByTestId('watchman-bellringer')).toContainText('Train');
+  await expect(page.getByTestId('watchman-bellringer')).toHaveAttribute('data-state', 'train');
   expect(errors).toEqual([]);
 });

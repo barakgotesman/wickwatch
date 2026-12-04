@@ -1,19 +1,34 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { SKILL_COLOR, SkillIcon } from '@/components/icons';
 import { SKILLS, SKILL_SLOTS } from '@/data/skills';
 import { useSession, useSessionSelector } from '@/hooks/useSession';
 import { t, type StringKey } from '@/i18n';
 import type { SkillId } from '@/types/game';
 
-/** One equipped skill slot: shows cooldown, glows when ready. Targeted skills arm the aim overlay. */
+/**
+ * One equipped skill slot, icon only: a dark sweep shows the cooldown, the ring glows when ready,
+ * and a burst ring flies outward when the skill fires. Targeted skills arm the aim overlay.
+ */
 function SkillSlot({ slot, aiming, onAim }: { slot: number; aiming: SkillId | null; onAim: (id: SkillId | null) => void }) {
   const session = useSession();
   const id = useSessionSelector((s) => s.equipped[slot] ?? null);
-  const cooldown = useSessionSelector((s) => (id ? Math.ceil(s.skills[id]) : 0));
+  const remaining = useSessionSelector((s) => (id ? Math.round(s.skills[id] * 10) / 10 : 0));
+  const ready = remaining === 0;
+  const [burst, setBurst] = useState(0);
+  const wasReady = useRef(ready);
+  useEffect(() => {
+    // ready -> cooling means the skill just fired: replay the burst animation.
+    if (wasReady.current && !ready) setBurst((n) => n + 1);
+    wasReady.current = ready;
+  }, [ready]);
+
   if (!id) {
-    return <div className="flex min-h-[52px] flex-1 items-center justify-center rounded-2xl border border-dashed border-white/10 text-[11px] text-slate-500">{t('skill.empty')}</div>;
+    return <div className="h-16 flex-1 rounded-2xl border border-dashed border-white/10 bg-white/[0.03]" aria-label={t('skill.empty')} />;
   }
   const def = SKILLS[id];
-  const ready = cooldown === 0;
+  const color = SKILL_COLOR[id];
   const armed = aiming === id;
+  const sweep = Math.round((remaining / def.cooldown) * 100);
   const press = () => {
     if (!ready) return;
     if (def.targeted) onAim(armed ? null : id);
@@ -23,15 +38,26 @@ function SkillSlot({ slot, aiming, onAim }: { slot: number; aiming: SkillId | nu
     <button
       type="button"
       data-testid={`skill-${id}`}
+      aria-label={t(`skill.${id}` as StringKey)}
+      title={t(`skill.${id}` as StringKey)}
       aria-pressed={armed}
       disabled={!ready}
       onClick={press}
-      className={`relative min-h-[52px] flex-1 overflow-hidden rounded-2xl border px-2 py-1.5 text-center text-xs font-semibold transition active:scale-95 ${
-        armed ? 'border-sky-300 bg-sky-400/25 text-sky-100' : ready ? 'border-amber-300/80 bg-amber-400/20 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.35)]' : 'border-white/10 bg-white/5 text-slate-400'
-      }`}
+      style={{ '--glow': color, borderColor: ready || armed ? color : 'rgba(255,255,255,0.12)' } as CSSProperties}
+      className={`relative h-16 flex-1 overflow-visible rounded-2xl border-2 bg-gradient-to-b from-white/15 to-black/30 transition active:scale-90 ${ready ? 'animate-skill-ready' : ''} ${armed ? 'scale-105 ring-2 ring-sky-300' : ''}`}
     >
-      {t(`skill.${id}` as StringKey)}
-      {!ready && <span className="absolute inset-x-0 bottom-0.5 text-[11px] font-bold text-slate-300">{cooldown}s</span>}
+      {burst > 0 && <span key={burst} className="animate-skill-burst pointer-events-none absolute inset-0 rounded-2xl border-4" style={{ borderColor: color }} />}
+      <span className={`grid h-full place-items-center ${ready ? '' : 'opacity-45 saturate-50'}`}>
+        <span key={`i${burst}`} className={burst > 0 ? 'animate-icon-pop' : ''}>
+          <SkillIcon id={id} size={38} />
+        </span>
+      </span>
+      {!ready && (
+        <>
+          <span className="pointer-events-none absolute inset-0 rounded-[0.85rem]" style={{ background: `conic-gradient(rgba(5,4,12,0.7) ${sweep}%, transparent 0)` }} />
+          <span className="absolute inset-0 grid place-items-center text-base font-extrabold text-white [text-shadow:0_1px_3px_#000]">{Math.ceil(remaining)}</span>
+        </>
+      )}
     </button>
   );
 }
@@ -39,10 +65,10 @@ function SkillSlot({ slot, aiming, onAim }: { slot: number; aiming: SkillId | nu
 /** Row of three equipped skill slots. */
 export function SkillBar({ aiming, onAim }: { aiming: SkillId | null; onAim: (id: SkillId | null) => void }) {
   return (
-    <div className="flex gap-2" aria-label="Skills">
+    <>
       {Array.from({ length: SKILL_SLOTS }, (_, slot) => (
         <SkillSlot key={slot} slot={slot} aiming={aiming} onAim={onAim} />
       ))}
-    </div>
+    </>
   );
 }

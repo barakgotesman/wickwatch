@@ -443,6 +443,11 @@ export class BattleScene extends Phaser.Scene {
         this.flashLight(e.x, e.y, 220, 0xff8a3d);
         if (!this.reducedMotion) this.cameras.main.shake(140, 0.006);
         break;
+      case 'taskClaimed':
+        this.coins.explode(Math.min(24, 6 + Math.floor(e.reward / 25)), FIELD.towerX, FIELD.towerY - 150);
+        this.float(FIELD.towerX, FIELD.towerY - 170, `+${e.reward}`, '#ffe58a');
+        this.flashLight(FIELD.towerX, FIELD.towerY - 150, 200, 0xffe08a);
+        break;
       case 'upgradeBought':
         this.visuals.pop(FIELD.towerX, FIELD.towerY - 60, 0xffe9b0);
         break;
@@ -600,25 +605,107 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: light, intensity: 0, duration: 300, onComplete: () => this.lights.removeLight(light) });
   }
 
-  /** Visuals for skills that have no per-hit effect of their own. */
+  /** One-shot particle burst that cleans itself up: `make` configures the emitter, it runs for `ms`. */
+  private burstEmitter(x: number, y: number, config: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig, ms: number): void {
+    const emitter = this.add.particles(x, y, 'spark', config).setDepth(21);
+    this.time.delayedCall(ms, () => emitter.stop());
+    this.time.delayedCall(ms + 1200, () => emitter.destroy());
+  }
+
+  /** A big, slow glow that swells and fades (sun, frost bloom). */
+  private bloom(x: number, y: number, tint: number, from: number, to: number, ms: number, alpha = 0.9): void {
+    const g = this.add.image(x, y, 'softGlow').setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setDepth(25).setScale(from).setAlpha(alpha);
+    this.tweens.add({ targets: g, scale: to, alpha: 0, duration: ms, ease: 'quad.out', onComplete: () => g.destroy() });
+  }
+
+  /** Tint every soldier for `ms` (Second Wind's golden haste). */
+  private hasteGlow(ms: number): void {
+    for (const img of this.watchmanSprites.values()) {
+      img.setTint(0xffe08a);
+      this.tweens.add({ targets: img, alpha: { from: 1, to: 0.8 }, duration: 200, yoyo: true, repeat: Math.floor(ms / 400) });
+      this.time.delayedCall(ms, () => img.clearTint());
+    }
+  }
+
+  /** Each skill gets its own spectacle so pressing it clearly changes the battlefield. */
   private onSkill(id: string, x: number, y: number): void {
+    const tower = { x: FIELD.towerX, y: FIELD.towerY - 72 };
     switch (id) {
+      case 'flareRain':
+        // Flares streak down across the whole field.
+        this.burstEmitter(FIELD.width / 2, -10, {
+          emitZone: rectZone(FIELD.width, 4),
+          lifespan: 800,
+          speedY: { min: 380, max: 620 },
+          speedX: { min: -30, max: 30 },
+          scale: { start: 1.4, end: 0.2 },
+          alpha: { start: 1, end: 0 },
+          color: [0xfff3b0, 0xff9a3d, 0xe8421c],
+          frequency: 18,
+          blendMode: 'ADD',
+        }, 700);
+        this.flashLight(FIELD.width / 2, 200, 420, 0xff9a3d);
+        break;
       case 'stillfrost':
         this.frost.setAlpha(0.35);
+        this.ring(tower.x, tower.y, 220, 0xbfe6ff);
+        this.bloom(tower.x, tower.y, 0x8fd0ff, 1, 9, 700, 0.8);
+        // Snow drifts down while the Hollow are frozen.
+        this.burstEmitter(FIELD.width / 2, -10, {
+          emitZone: rectZone(FIELD.width, 4),
+          lifespan: 2600,
+          speedY: { min: 60, max: 130 },
+          speedX: { min: -25, max: 25 },
+          scale: { start: 0.9, end: 0.4 },
+          alpha: { start: 0.9, end: 0 },
+          tint: 0xdff4ff,
+          frequency: 28,
+        }, 2200);
+        if (!this.reducedMotion) this.cameras.main.flash(180, 150, 210, 255);
         break;
       case 'dawnbreak': {
         const beam = this.add.rectangle(FIELD.towerX, FIELD.towerY - 80, 14, FIELD.height, 0xfff0c2, 0.85).setOrigin(0.5, 1).setDepth(26).setBlendMode(Phaser.BlendModes.ADD);
         this.tweens.add({ targets: beam, scaleX: 40, alpha: 0, duration: 500, onComplete: () => beam.destroy() });
+        this.bloom(tower.x, tower.y - 40, 0xffe58a, 2, 14, 900);
+        this.ring(tower.x, tower.y, 300, 0xfff0c2);
         this.flashLight(FIELD.towerX, FIELD.towerY - 200, 600, 0xfff0c2);
-        if (!this.reducedMotion) this.cameras.main.flash(200, 255, 240, 190);
+        this.burstEmitter(tower.x, tower.y - 40, { speed: { min: 80, max: 420 }, angle: { min: 200, max: 340 }, lifespan: 900, scale: { start: 1.2, end: 0 }, color: [0xffffff, 0xffe58a, 0xffa43d], blendMode: 'ADD', frequency: 8 }, 400);
+        if (!this.reducedMotion) {
+          this.cameras.main.flash(260, 255, 240, 190);
+          this.cameras.main.shake(300, 0.005);
+        }
         break;
       }
-      case 'powderKeg':
+      case 'powderKeg': {
+        // A keg lands with a hissing fuse until the engine's bomb goes off.
         this.ring(x, y, SKILL_FX.powderKeg.radius / 3, 0xffe08a);
+        const keg = this.add.container(x, y - 90).setDepth(18);
+        keg.add(this.add.rectangle(0, 0, 16, 18, 0x7a4a26).setStrokeStyle(2, 0x1b1424));
+        keg.add(this.add.rectangle(0, -4, 16, 3, 0x2b2b3a));
+        keg.add(this.add.rectangle(0, 5, 16, 3, 0x2b2b3a));
+        const fuse = this.add.image(0, -13, 'spark').setTint(0xffd34d).setBlendMode(Phaser.BlendModes.ADD).setScale(1.6);
+        keg.add(fuse);
+        this.tweens.add({ targets: keg, y, duration: 260, ease: 'bounce.out' });
+        this.tweens.add({ targets: fuse, scale: { from: 1.2, to: 2.4 }, duration: 120, yoyo: true, repeat: -1 });
+        this.time.delayedCall(SKILL_FX.powderKeg.delay * 1000, () => keg.destroy());
         break;
+      }
+      case 'emberWall': {
+        // The wall ignites outward from its centre.
+        const half = SKILL_FX.emberWall.width / 2;
+        this.sparks.explode(30, x, y);
+        this.flashLight(x, y, 260, 0xff6a2a);
+        this.burstEmitter(x, y, { emitZone: rectZone(SKILL_FX.emberWall.width, 6), speedY: { min: -140, max: -60 }, lifespan: 600, scale: { start: 1.1, end: 0 }, color: [0xffe08a, 0xff6a2a], frequency: 14, blendMode: 'ADD' }, 500);
+        this.ring(x - half, y, 18, 0xff8a3d);
+        this.ring(x + half, y, 18, 0xff8a3d);
+        break;
+      }
       case 'secondWind':
-        this.ring(FIELD.towerX, FIELD.towerY - 72, 90, 0xffc766);
-        this.flashLight(FIELD.towerX, FIELD.towerY - 72, 360, 0xffc766);
+        this.ring(tower.x, tower.y, 90, 0xffc766);
+        this.time.delayedCall(140, () => this.ring(tower.x, tower.y, 150, 0xffe08a));
+        this.flashLight(tower.x, tower.y, 360, 0xffc766);
+        this.hasteGlow(SKILL_FX.secondWind.seconds * 1000);
+        this.burstEmitter(tower.x, FIELD.towerY, { emitZone: rectZone(120, 6), speedY: { min: -200, max: -90 }, lifespan: 700, scale: { start: 1, end: 0 }, color: [0xfff3a8, 0xffb21f], frequency: 16, blendMode: 'ADD' }, 600);
         break;
       default:
         break;

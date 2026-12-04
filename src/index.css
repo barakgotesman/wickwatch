@@ -18,3 +18,31 @@ body,
     animation: none !important;
   }
 }
+
+/* Skill button: a ring that bursts outward when a skill fires, and a soft pulse while ready. */
+@keyframes skill-burst {
+  from { transform: scale(0.9); opacity: 0.95; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+@keyframes skill-ready {
+  0%, 100% { box-shadow: 0 0 6px var(--glow), inset 0 0 6px var(--glow); }
+  50% { box-shadow: 0 0 16px var(--glow), inset 0 0 10px var(--glow); }
+}
+@keyframes icon-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35) rotate(-6deg); }
+  100% { transform: scale(1); }
+}
+@keyframes badge-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes sheet-up {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animate-skill-burst { animation: skill-burst 0.6s ease-out forwards; }
+.animate-skill-ready { animation: skill-ready 1.6s ease-in-out infinite; }
+.animate-icon-pop { animation: icon-pop 0.45s ease-out; }
+.animate-badge-bounce { animation: badge-bounce 0.9s ease-in-out infinite; }
+.animate-sheet-up { animation: sheet-up 0.22s ease-out; }
