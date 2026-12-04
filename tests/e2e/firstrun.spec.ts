@@ -33,3 +33,16 @@ test('a corrupt save shows a readable message and is not wiped', async ({ page }
   await expect(page.getByRole('alert')).toContainText('could not be read');
   expect(await page.evaluate(() => localStorage.getItem('wickwatch.save.corrupt'))).toBe('{broken');
 });
+
+test('sound can be muted and the choice survives a reload', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  const mute = page.getByTestId('mute');
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(page.getByTestId('mute')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});

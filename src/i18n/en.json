@@ -4,6 +4,8 @@
   "hud.boss": "Wave {wave} · Boss",
   "hud.coins": "Coins",
   "hud.tower": "Wick",
+  "hud.soundOn": "Mute sound",
+  "hud.soundOff": "Unmute sound",
   "banner.cleared": "Wave {wave} held",
   "banner.fell": "The wick guttered. Trying the wave again.",
   "banner.boss": "The Long Night comes",

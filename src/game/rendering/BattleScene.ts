@@ -8,6 +8,7 @@ import { towerMaxHp } from '@/game/engine/stats';
 import type { GameSession } from '@/game/session/session';
 import type { Enemy, EnemyKind, GameEvent, GameState, WatchmanKind } from '@/types/game';
 import { drawEnemyFrame, drawPost, drawScenery, drawUpgradeArt, drawWatchmanShape, ENEMY_FRAMES } from './art';
+import { AudioDirector, preloadAudio } from '@/services/audio';
 import { UpgradeVisuals } from './upgradeVisuals';
 
 /** Scene key. */
@@ -61,11 +62,17 @@ export class BattleScene extends Phaser.Scene {
   private vignette?: Phaser.Filters.Vignette;
   private darkness = 0;
   private unsubscribe?: () => void;
+  private audio?: AudioDirector;
   private reducedMotion = false;
 
   constructor(session: GameSession) {
     super({ key: BATTLE_SCENE_KEY });
     this.session = session;
+  }
+
+  /** Queue the generated sound effects and music loops. */
+  preload(): void {
+    preloadAudio(this.load);
   }
 
   /** Build textures, lighting, particles, scenery and subscribe to engine events. */
@@ -89,10 +96,19 @@ export class BattleScene extends Phaser.Scene {
     // Mood: a vignette closes in during the boss's darkness phase.
     this.vignette = this.cameras.main.filters.external.addVignette(0.5, 0.5, 0.95, 0.35);
 
-    this.unsubscribe = this.session.subscribeEvents((e) => this.onEvent(e));
+    this.audio = new AudioDirector(this.sound);
+    this.unsubscribe = this.session.subscribeEvents((e) => {
+      this.audio?.handle(e);
+      this.onEvent(e);
+    });
     // Unsubscribe when the scene is torn down so StrictMode remounts do not leak listeners.
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
-    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.unsubscribe?.());
+    const teardown = (): void => {
+      this.unsubscribe?.();
+      this.audio?.destroy();
+      this.audio = undefined;
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, teardown);
+    this.events.once(Phaser.Scenes.Events.DESTROY, teardown);
   }
 
   /** Per-frame: run the simulation, then sync sprites and effects to it. */

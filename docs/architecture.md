@@ -13,6 +13,7 @@ storage (autosave)     ─┘        │              └─ reads state, listen
 - Phaser drives the frame clock by calling `session.advance(delta)` from `update`; it never decides outcomes.
 - React reads through `useSessionSelector` (`useSyncExternalStore`) and sends commands via `session.dispatch`.
 - `storage/save.ts` is the only code that touches `localStorage`. v2 saves wave, coins, kills, upgrade levels, hired watchmen with stars and equipped skills (v1 saves migrate); in-flight enemies are not saved, the wave restarts. Corrupt saves are copied to `wickwatch.save.corrupt` and reported, never wiped.
+- Audio: `scripts/make_audio.py` synthesises every clip with numpy and encodes with ffmpeg into `public/audio/` (effects as mp3, music as seamless ogg+mp3 loops); the output is committed, so the game does not need Python to run. `services/audio.ts` (`AudioDirector`) listens to engine events through the scene, plays effects with throttling and slight pitch variation, and crossfades night and boss music. Preferences (mute, volumes) live in `storage/settings.ts` under their own key and are shared with React via `services/audioSettings.ts`. Browsers keep audio locked until the first tap; Phaser starts it then.
 
 ## Engine layout
 

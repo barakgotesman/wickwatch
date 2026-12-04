@@ -13,7 +13,6 @@ export function createGame(parent: HTMLElement, session: GameSession): Phaser.Ga
     backgroundColor: '#0b0a14',
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     scene: [new BattleScene(session)],
-    audio: { noAudio: true },
     banner: false,
   });
 }

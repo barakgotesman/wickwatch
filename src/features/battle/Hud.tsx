@@ -1,7 +1,26 @@
+import { useSyncExternalStore } from 'react';
 import { useSessionSelector } from '@/hooks/useSession';
+import { getAudioSettings, subscribeAudioSettings, updateAudioSettings } from '@/services/audioSettings';
 import { ProgressBar } from '@/components/ProgressBar';
 import { isBossWave, towerMaxHp } from '@/game/engine';
 import { t } from '@/i18n';
+
+/** Sound on/off toggle. Stays clickable although the HUD bar ignores pointer events. */
+function MuteButton() {
+  const muted = useSyncExternalStore(subscribeAudioSettings, () => getAudioSettings().muted);
+  return (
+    <button
+      type="button"
+      aria-pressed={muted}
+      aria-label={t(muted ? 'hud.soundOff' : 'hud.soundOn')}
+      data-testid="mute"
+      className="pointer-events-auto absolute right-3 top-[4.5rem] grid h-9 w-9 place-items-center rounded-full bg-black/45 text-base backdrop-blur-sm"
+      onClick={() => updateAudioSettings({ muted: !muted })}
+    >
+      <span aria-hidden>{muted ? '🔇' : '🔊'}</span>
+    </button>
+  );
+}
 
 /** Top bar: coins, wave number, tower health. Re-renders only when a shown value changes. */
 export function Hud() {
@@ -21,6 +40,7 @@ export function Hud() {
         <div className="mb-1 text-[10px] uppercase tracking-wider text-rose-200/70">{t('hud.tower')}</div>
         <ProgressBar value={hpRatio} color="bg-rose-400" />
       </div>
+      <MuteButton />
     </header>
   );
 }
