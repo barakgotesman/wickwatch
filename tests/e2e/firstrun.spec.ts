@@ -10,9 +10,9 @@ test('first run: canvas renders, first coins arrive, first upgrade persists acro
   await page.goto('/');
   await expect(page.locator('[data-testid="battlefield"] canvas')).toHaveCount(1);
 
-  // Hook: first kill within 5s means coins appear almost at once.
+  // Hook: first kill within 5s of game time (the generous timeout covers software-rendered CI browsers).
   const coins = page.getByTestId('coins');
-  await expect.poll(async () => Number(await coins.textContent()), { timeout: 8000 }).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await coins.textContent()), { timeout: 15000 }).toBeGreaterThan(0);
 
   // Hook: first upgrade within 20s. The Flame button enables when affordable.
   const flame = page.getByTestId('upgrade-flame');

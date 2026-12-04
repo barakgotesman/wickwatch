@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ENEMIES } from '@/data/enemies';
 import { FIELD } from '@/data/balance';
-import type { EnemyKind, WatchmanKind } from '@/types/game';
+import type { EnemyKind } from '@/types/game';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -208,92 +208,6 @@ export function drawEnemyFrame(g: G, kind: EnemyKind, frame: number, c: number):
       for (let i = -3; i <= 3; i++) g.fillTriangle(c + i * 4 - 1.5, c + r * 0.3, c + i * 4 + 1.5, c + r * 0.3, c + i * 4, c + r * 0.3 + 5);
       break;
     }
-  }
-}
-
-/** Soldier figure (28x42, feet on the bottom edge), one silhouette and colour per role. */
-export function drawWatchmanShape(g: G, kind: WatchmanKind): void {
-  const accent = { lamplighter: 0xffc766, bellringer: 0xd8b4fe, mothHunter: 0x8fd0ff, tinker: 0xff8a5c, chandler: 0x8ff0a4 }[kind];
-  const cloak = { lamplighter: 0x3a3050, bellringer: 0x4a3a6a, mothHunter: 0x2f4058, tinker: 0x5a3a30, chandler: 0xd8d4e8 }[kind];
-  const skin = 0xe8c9a0;
-  g.fillStyle(0x1a1626, 1); // boots
-  g.fillRoundedRect(7, 37, 6, 5, 2);
-  g.fillRoundedRect(15, 37, 6, 5, 2);
-  g.fillStyle(OUTLINE, 1); // cloak body
-  g.fillTriangle(14, 14, 3, 39, 25, 39);
-  g.fillStyle(cloak, 1);
-  g.fillTriangle(14, 15, 5, 38, 23, 38);
-  g.fillStyle(accent, 0.55);
-  g.fillRect(8, 26, 12, 2); // belt
-  g.fillStyle(OUTLINE, 1);
-  g.fillCircle(14, 10, 7.5);
-  g.fillStyle(skin, 1);
-  g.fillCircle(14, 10, 6);
-  g.fillStyle(0x1a1626, 1);
-  g.fillRect(11.5, 9.5, 1.6, 1.8); // eyes
-  g.fillRect(15, 9.5, 1.6, 1.8);
-  switch (kind) {
-    case 'lamplighter':
-      g.fillStyle(cloak, 1); // cap
-      g.fillRoundedRect(7, 2, 14, 6, 3);
-      g.fillStyle(0x6a5a3a, 1); // lamp pole
-      g.fillRect(23, 4, 2, 36);
-      g.fillStyle(accent, 1);
-      g.fillRoundedRect(20, 0, 8, 8, 2);
-      g.fillStyle(0xfff0c2, 1);
-      g.fillRect(22, 2, 4, 4);
-      break;
-    case 'bellringer':
-      g.fillStyle(cloak, 1); // hood
-      g.fillTriangle(14, 0, 6, 12, 22, 12);
-      g.fillStyle(0xc8a24a, 1); // hand bell
-      g.fillTriangle(23, 20, 18, 31, 28, 31);
-      g.fillRect(17, 31, 12, 2);
-      g.fillCircle(23, 34, 1.6);
-      g.fillStyle(0x6a5a3a, 1);
-      g.fillRect(22.5, 16, 1.5, 5);
-      break;
-    case 'mothHunter':
-      g.fillStyle(0x1f2a3a, 1); // wide-brim hat
-      g.fillEllipse(14, 5.5, 20, 5);
-      g.fillRoundedRect(9, 0, 10, 7, 3);
-      g.fillStyle(accent, 1); // goggles
-      g.fillCircle(11.5, 10, 2.3);
-      g.fillCircle(16.5, 10, 2.3);
-      g.lineStyle(2.4, OUTLINE, 1); // long rifle
-      g.lineBetween(1, 30, 27, 17);
-      g.lineStyle(1.6, 0x8a8aa8, 1);
-      g.lineBetween(1, 30, 27, 17);
-      g.fillStyle(accent, 1);
-      g.fillCircle(8, 26.5, 1.6); // scope
-      break;
-    case 'tinker':
-      g.fillStyle(0x3a2a22, 1); // cap and goggles pushed up
-      g.fillRoundedRect(7, 2, 14, 5, 3);
-      g.fillStyle(accent, 1);
-      g.fillCircle(11, 6, 2);
-      g.fillCircle(17, 6, 2);
-      g.fillStyle(0x6ad89a, 1); // flask backpack
-      g.fillCircle(3, 22, 4.5);
-      g.fillStyle(0xffc766, 0.9);
-      g.fillCircle(3, 23, 2.4);
-      g.fillStyle(0x8a8aa8, 1); // wrench
-      g.fillRect(22, 22, 2, 10);
-      g.fillCircle(23, 21, 2.8);
-      break;
-    case 'chandler':
-      g.fillStyle(0xf0ecfa, 1); // candle crown
-      for (const x of [9, 14, 19]) {
-        g.fillRect(x - 1, 1, 2, 4);
-        g.fillStyle(accent, 1);
-        g.fillCircle(x, 0.5, 1.3);
-        g.fillStyle(0xf0ecfa, 1);
-      }
-      g.fillStyle(accent, 1); // candle bundle in hand
-      g.fillRoundedRect(21, 22, 5, 9, 1.5);
-      g.fillStyle(0xfff0c2, 1);
-      g.fillCircle(23.5, 21, 1.6);
-      break;
   }
 }
 

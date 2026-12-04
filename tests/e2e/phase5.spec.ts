@@ -24,7 +24,7 @@ test('hire a watchman, fire a skill, aim a targeted skill, and keep it all after
   await page.goto('/');
 
   await page.getByTestId('watchman-bellringer').click();
-  await expect(page.getByTestId('watchman-bellringer')).toContainText('★');
+  await expect(page.getByTestId('watchman-bellringer').getByRole('img', { name: 'Rank 1 of 3' })).toBeVisible();
 
   await page.getByTestId('skill-flareRain').click();
   await expect(page.getByTestId('skill-flareRain')).toBeDisabled();

@@ -7,7 +7,8 @@ import { bossPhase } from '@/game/engine';
 import { towerMaxHp } from '@/game/engine/stats';
 import type { GameSession } from '@/game/session/session';
 import type { Enemy, EnemyKind, GameEvent, GameState, WatchmanKind } from '@/types/game';
-import { drawEnemyFrame, drawPost, drawScenery, drawUpgradeArt, drawWatchmanShape, ENEMY_FRAMES } from './art';
+import { drawEnemyFrame, drawPost, drawScenery, drawUpgradeArt, ENEMY_FRAMES } from './art';
+import { drawWatchmanShape, UNIT_H, UNIT_K, UNIT_SCALE, UNIT_W } from './watchmenArt';
 import { AudioDirector, preloadAudio } from '@/services/audio';
 import { UpgradeVisuals } from './upgradeVisuals';
 
@@ -78,6 +79,8 @@ export class BattleScene extends Phaser.Scene {
   /** Build textures, lighting, particles, scenery and subscribe to engine events. */
   create(): void {
     this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The canvas may be drawn at 2x for sharpness; zoom so the logical 360x640 field still fills it.
+    this.cameras.main.setZoom(this.scale.width / FIELD.width).centerOn(FIELD.width / 2, FIELD.height / 2);
     this.makeTextures();
     this.lights.enable().setAmbientColor(AMBIENT_DAY);
     this.buildScenery();
@@ -152,7 +155,7 @@ export class BattleScene extends Phaser.Scene {
         repeat: -1,
       });
     }
-    for (const kind of Object.keys(WATCHMEN) as WatchmanKind[]) bake(`watchman-${kind}`, 28, 42, () => drawWatchmanShape(g, kind));
+    for (const kind of Object.keys(WATCHMEN) as WatchmanKind[]) bake(`watchman-${kind}`, UNIT_W * UNIT_K, UNIT_H * UNIT_K, () => drawWatchmanShape(g, kind));
     bake('post', 44, 22, () => drawPost(g));
     bake('spark', 8, 8, () => {
       g.fillStyle(0xffffff, 1);
@@ -305,10 +308,10 @@ export class BattleScene extends Phaser.Scene {
       const slot = WATCHMEN[w.kind].slot;
       const x = FIELD.towerX + slot.x;
       const y = FIELD.towerY + slot.y;
-      const img = this.add.image(x, y, `watchman-${w.kind}`).setOrigin(0.5, 1).setDepth(4 + y / 1000).setLighting(true);
+      const img = this.add.image(x, y, `watchman-${w.kind}`).setOrigin(0.5, 1).setScale(UNIT_SCALE).setDepth(4 + y / 1000).setLighting(true);
       this.watchmanSprites.set(w.id, img);
       this.unitByKind.set(w.kind, img);
-      this.tweens.add({ targets: img, scaleY: { from: 1, to: 1.03 }, duration: 1300 + w.id * 90, yoyo: true, repeat: -1, ease: 'sine.inout' }); // breathing
+      this.tweens.add({ targets: img, scaleY: { from: UNIT_SCALE, to: UNIT_SCALE * 1.03 }, duration: 1300 + w.id * 90, yoyo: true, repeat: -1, ease: 'sine.inout' }); // breathing
       const parts: Phaser.GameObjects.Image[] = [img];
       if (Math.abs(slot.x) >= 40) parts.push(this.add.image(x, y - 6, 'post').setOrigin(0.5, 0).setDepth(3.9).setLighting(true));
       if (this.time.now > 800) {

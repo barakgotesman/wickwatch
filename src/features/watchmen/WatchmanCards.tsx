@@ -29,9 +29,10 @@ function WatchmanCard({ kind }: { kind: WatchmanKind }) {
     >
       <div className="flex items-baseline justify-between gap-1">
         <span className="text-sm font-semibold text-slate-100">{t(`watchman.${kind}` as StringKey)}</span>
-        <span className="text-[11px] tracking-tighter text-amber-300" aria-label={`${stars} stars`}>
-          {'★'.repeat(stars)}
-          <span className="text-slate-600">{'★'.repeat(3 - stars)}</span>
+        <span className="flex gap-0.5" role="img" aria-label={`Rank ${stars} of 3`}>
+          {[1, 2, 3].map((rank) => (
+            <span key={rank} className={`h-1.5 w-3 rounded-sm ${rank <= stars ? 'bg-amber-300' : 'bg-white/15'}`} />
+          ))}
         </span>
       </div>
       <div className="text-[10px] leading-tight text-slate-400">{t(`watchman.${kind}.desc` as StringKey)}</div>
