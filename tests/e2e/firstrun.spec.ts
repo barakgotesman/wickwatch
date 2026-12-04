@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { resume, startGame } from './helpers';
 
 test('first run: canvas renders, first coins arrive, first upgrade persists across reload', async ({ page }) => {
   const errors: string[] = [];
@@ -7,7 +8,7 @@ test('first run: canvas renders, first coins arrive, first upgrade persists acro
     if (m.type() === 'error') errors.push(m.text());
   });
 
-  await page.goto('/');
+  await startGame(page);
   await expect(page.locator('[data-testid="battlefield"] canvas')).toHaveCount(1);
 
   // Hook: first kill within 5s of game time (the generous timeout covers software-rendered CI browsers).
@@ -20,7 +21,7 @@ test('first run: canvas renders, first coins arrive, first upgrade persists acro
   await flame.click();
   await expect(flame).toHaveAttribute('data-level', '1');
 
-  await page.reload();
+  await resume(page);
   await expect(page.getByTestId('upgrade-flame')).toHaveAttribute('data-level', '1');
   await expect(page.locator('[data-testid="battlefield"] canvas')).toHaveCount(1);
 
@@ -37,12 +38,12 @@ test('a corrupt save shows a readable message and is not wiped', async ({ page }
 test('sound can be muted and the choice survives a reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await startGame(page);
   const mute = page.getByTestId('mute');
   await expect(mute).toHaveAttribute('aria-pressed', 'false');
   await mute.click();
   await expect(mute).toHaveAttribute('aria-pressed', 'true');
-  await page.reload();
+  await resume(page);
   await expect(page.getByTestId('mute')).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });

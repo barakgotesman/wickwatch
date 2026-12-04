@@ -46,3 +46,25 @@ body,
 .animate-icon-pop { animation: icon-pop 0.45s ease-out; }
 .animate-badge-bounce { animation: badge-bounce 0.9s ease-in-out infinite; }
 .animate-sheet-up { animation: sheet-up 0.22s ease-out; }
+
+@keyframes flame-flicker {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  25% { transform: scale(0.96, 1.05) rotate(-2deg); }
+  50% { transform: scale(1.03, 0.97) rotate(1.5deg); }
+  75% { transform: scale(0.98, 1.04) rotate(-1deg); }
+}
+@keyframes logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes shimmer {
+  0% { left: -40%; }
+  60%, 100% { left: 130%; }
+}
+@keyframes fade-up {
+  from { transform: translateY(18px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animate-logo-float { animation: logo-float 4.5s ease-in-out infinite; }
+.animate-shimmer { animation: shimmer 3.2s ease-in-out infinite; }
+.animate-fade-up { animation: fade-up 0.5s ease-out both; }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { resume, startGame } from './helpers';
 
 /** A save at wave 7 where the "reach wave 5" task is already done but unclaimed. */
 const SAVE = {
@@ -26,7 +27,7 @@ test('tasks: finished tasks show a badge, can be claimed for coins, and stay cla
   await page.addInitScript((save) => {
     if (!localStorage.getItem('wickwatch.save')) localStorage.setItem('wickwatch.save', JSON.stringify(save));
   }, SAVE);
-  await page.goto('/');
+  await startGame(page);
 
   const open = page.getByTestId('tasks-open');
   await expect(open).toHaveAttribute('data-ready', '1'); // wave-5 is done, nothing else is
@@ -41,7 +42,7 @@ test('tasks: finished tasks show a badge, can be claimed for coins, and stay cla
   await expect(open).toHaveAttribute('data-ready', '0');
   await expect.poll(async () => Number(await page.getByTestId('coins').textContent())).toBeGreaterThanOrEqual(60);
 
-  await page.reload();
+  await resume(page);
   await page.getByTestId('tasks-open').click();
   await expect(page.getByTestId('task-wave-5')).toHaveAttribute('data-state', 'claimed');
   expect(errors).toEqual([]);

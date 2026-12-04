@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { resume, startGame } from './helpers';
 
 /** A mid-game save: wave 6, plenty of coins, three skills equipped. */
 const SAVE = {
@@ -21,7 +22,7 @@ test('hire a watchman, fire a skill, aim a targeted skill, and keep it all after
   await page.addInitScript((save) => {
     if (!localStorage.getItem('wickwatch.save')) localStorage.setItem('wickwatch.save', JSON.stringify(save));
   }, SAVE);
-  await page.goto('/');
+  await startGame(page);
 
   await page.getByTestId('watchman-bellringer').click();
   await expect(page.getByTestId('watchman-bellringer').getByRole('img', { name: 'Rank 1 of 3' })).toBeVisible();
@@ -35,7 +36,7 @@ test('hire a watchman, fire a skill, aim a targeted skill, and keep it all after
   await expect(page.getByTestId('aim-overlay')).toHaveCount(0);
   await expect(page.getByTestId('skill-powderKeg')).toBeDisabled();
 
-  await page.reload();
+  await resume(page);
   await expect(page.getByTestId('watchman-bellringer')).toHaveAttribute('data-state', 'train');
   expect(errors).toEqual([]);
 });

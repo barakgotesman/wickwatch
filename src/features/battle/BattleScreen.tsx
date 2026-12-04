@@ -10,14 +10,14 @@ import { Hud } from './Hud';
 import { PhaserHost } from './PhaserHost';
 
 /** The main screen: battlefield canvas with HUD on top, controls in a panel underneath (never over the tower). */
-export function BattleScreen() {
+export function BattleScreen({ onMenu }: { onMenu: () => void }) {
   const [aiming, setAiming] = useState<SkillId | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   return (
     <main className="mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-hidden bg-[#0b0a14] select-none">
       <div className="relative min-h-0 flex-1">
         <PhaserHost />
-        <Hud />
+        <Hud onMenu={onMenu} />
         <Banner />
         {aiming && <AimOverlay skill={aiming} onDone={() => setAiming(null)} />}
         {tasksOpen && <TasksPanel onClose={() => setTasksOpen(false)} />}
