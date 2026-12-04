@@ -1,61 +1,62 @@
 import Phaser from 'phaser';
-import { ENEMIES, SNUFFER } from '@/data/enemies';
-import { WATCHMEN } from '@/data/watchmen';
-import { SKILL_FX } from '@/data/skills';
+import { ENEMIES } from '@/data/enemies';
 import { FIELD } from '@/data/balance';
-import { towerMaxHp } from '@/game/engine/stats';
+import { SKILL_FX } from '@/data/skills';
+import { WATCHMEN } from '@/data/watchmen';
 import { bossPhase } from '@/game/engine';
+import { towerMaxHp } from '@/game/engine/stats';
 import type { GameSession } from '@/game/session/session';
 import type { Enemy, EnemyKind, GameEvent, GameState, WatchmanKind } from '@/types/game';
+import { drawEnemyShape, drawScenery, drawUpgradeArt, drawWatchmanShape } from './art';
+import { UpgradeVisuals } from './upgradeVisuals';
 
 /** Scene key. */
 export const BATTLE_SCENE_KEY = 'battle';
 
 /** Where coins fly to: roughly under the HUD coin counter. */
 const COIN_TARGET = { x: 52, y: 22 } as const;
+const AMBIENT_DAY = 0xa59cd8;
+const AMBIENT_DARK = 0x4a4478;
+const LANTERN = { x: FIELD.towerX, y: FIELD.towerY - 72, radius: 600, darkRadius: 340 } as const;
 
-interface Particle {
-  readonly image: Phaser.GameObjects.Image;
-  vx: number;
-  vy: number;
-  life: number;
-  maxLife: number;
-  /** Optional homing target (coins). */
-  homing: boolean;
-}
-
-interface Beam {
-  readonly line: Phaser.GameObjects.Graphics;
-  life: number;
-}
-
-interface FloatText {
-  readonly text: Phaser.GameObjects.Text;
-  life: number;
+/**
+ * Emit-anywhere-in-a-rectangle zone built from Phaser's own Rectangle. The cast
+ * works around a mismatch between Phaser's typings for Rectangle and RandomZone.
+ */
+function rectZone(w: number, h: number): Phaser.GameObjects.Particles.Zones.RandomZone {
+  return new Phaser.GameObjects.Particles.Zones.RandomZone(new Phaser.Geom.Rectangle(0, 0, w, h) as unknown as Phaser.Types.GameObjects.Particles.RandomZoneSource);
 }
 
 /**
  * Phaser scene for the battlefield. It only draws: it reads state from the session,
- * turns engine events into effects, and never decides outcomes.
+ * turns engine events into effects, and never decides outcomes. Effects lean on
+ * Phaser's own systems: Lights for the lantern, ParticleEmitters for sparks and
+ * embers, Groups for pooling, Tweens for motion and camera Filters for the mood.
  */
 export class BattleScene extends Phaser.Scene {
   private readonly session: GameSession;
+  private enemyGroup!: Phaser.GameObjects.Group;
+  private beamGroup!: Phaser.GameObjects.Group;
   private readonly sprites = new Map<number, Phaser.GameObjects.Image>();
+  private readonly wobble = new Map<number, Phaser.Tweens.Tween>();
   private readonly hpBars = new Map<number, Phaser.GameObjects.Rectangle>();
+  private readonly barPool: Phaser.GameObjects.Rectangle[] = [];
   private readonly flashUntil = new Map<number, number>();
-  private readonly spritePool: Phaser.GameObjects.Image[] = [];
-  private readonly particles: Particle[] = [];
-  private readonly particlePool: Phaser.GameObjects.Image[] = [];
-  private readonly beams: Beam[] = [];
-  private readonly beamPool: Phaser.GameObjects.Graphics[] = [];
-  private readonly floats: FloatText[] = [];
-  private readonly floatPool: Phaser.GameObjects.Text[] = [];
   private readonly watchmanSprites = new Map<number, Phaser.GameObjects.Image>();
-  private fxLayer?: Phaser.GameObjects.Graphics;
-  private dim?: Phaser.GameObjects.Rectangle;
-  private frost?: Phaser.GameObjects.Rectangle;
-  private glow?: Phaser.GameObjects.Image;
-  private hurt?: Phaser.GameObjects.Rectangle;
+  private readonly zoneFx = new Map<number, { rect: Phaser.GameObjects.Rectangle; fire: Phaser.GameObjects.Particles.ParticleEmitter }>();
+  private readonly bombFx = new Map<number, Phaser.GameObjects.Arc>();
+  private readonly graveFx = new Map<number, Phaser.GameObjects.Ellipse>();
+  private readonly floatPool: Phaser.GameObjects.Text[] = [];
+  private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private coins!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private lantern!: Phaser.GameObjects.Light;
+  private visuals!: UpgradeVisuals;
+  private mist!: Phaser.GameObjects.TileSprite;
+  private shield!: Phaser.GameObjects.Arc;
+  private hurt!: Phaser.GameObjects.Rectangle;
+  private frost!: Phaser.GameObjects.Rectangle;
+  private vignette?: Phaser.Filters.Vignette;
+  private darkness = 0;
   private unsubscribe?: () => void;
   private reducedMotion = false;
 
@@ -64,11 +65,27 @@ export class BattleScene extends Phaser.Scene {
     this.session = session;
   }
 
-  /** Build textures, static scenery and subscribe to engine events. */
+  /** Build textures, lighting, particles, scenery and subscribe to engine events. */
   create(): void {
     this.reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.makeTextures();
-    this.drawScenery();
+    this.lights.enable().setAmbientColor(AMBIENT_DAY);
+    this.buildScenery();
+    this.buildEmitters();
+    this.registry.set('reducedMotion', this.reducedMotion);
+    this.visuals = new UpgradeVisuals(this);
+
+    this.enemyGroup = this.add.group({ classType: Phaser.GameObjects.Image, maxSize: 160 });
+    this.beamGroup = this.add.group({ classType: Phaser.GameObjects.Image, maxSize: 24 });
+
+    this.hurt = this.add.rectangle(FIELD.width / 2, FIELD.height / 2, FIELD.width, FIELD.height, 0xff2a2a, 0).setDepth(50);
+    this.frost = this.add.rectangle(FIELD.width / 2, FIELD.height / 2, FIELD.width, FIELD.height, 0x8fd0ff, 0).setDepth(41);
+    this.shield = this.add.circle(FIELD.towerX, FIELD.towerY - 40, 62).setStrokeStyle(2, 0x8fd0ff, 0.7).setVisible(false).setDepth(9);
+    this.tweens.add({ targets: this.shield, scale: { from: 0.97, to: 1.03 }, duration: 700, yoyo: true, repeat: -1 });
+
+    // Mood: a vignette closes in during the boss's darkness phase.
+    this.vignette = this.cameras.main.filters.external.addVignette(0.5, 0.5, 0.95, 0.35);
+
     this.unsubscribe = this.session.subscribeEvents((e) => this.onEvent(e));
     // Unsubscribe when the scene is torn down so StrictMode remounts do not leak listeners.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
@@ -81,160 +98,260 @@ export class BattleScene extends Phaser.Scene {
     const state = this.session.getState();
     const now = this.time.now;
 
-    // Sync enemy sprites with state: create, move, recycle.
     const seen = new Set<number>();
     for (const e of state.enemies) {
       seen.add(e.id);
-      this.syncEnemy(e, now);
+      this.syncEnemy(e, state, now);
     }
-    for (const [id, sprite] of this.sprites) {
-      if (!seen.has(id)) this.recycleEnemy(id, sprite);
-    }
+    for (const [id, sprite] of this.sprites) if (!seen.has(id)) this.recycleEnemy(id, sprite);
 
-    // Lantern breathes; brighter with more hit points left and during Second Wind.
-    if (this.glow) {
-      const hpRatio = Math.max(0.15, state.towerHp / towerMaxHp(state.upgrades));
-      const hasted = state.time < state.hasteUntil ? 0.25 : 0;
-      this.glow.setAlpha(0.35 + 0.15 * Math.sin(now / 350) + 0.2 * Math.min(1, hpRatio) + hasted);
-    }
     this.syncWatchmen(state);
-    this.drawWorld(state, now);
-
-    this.updateParticles(delta / 1000);
-    this.updateBeams(delta / 1000);
-    this.updateFloats(delta / 1000);
+    this.visuals.update(state, this.watchmanSprites);
+    this.syncZones(state, now);
+    this.syncBombsAndGraves(state);
+    this.syncMood(state);
+    this.mist.tilePositionX += delta * 0.006;
   }
 
-  // ---------------------------------------------------------------- textures
-  /** Bake small code-drawn textures once; sprites then share them. */
+  // ----------------------------------------------------------------- set-up
+  /** Bake every texture once from the code-drawn art. */
   private makeTextures(): void {
     const g = this.add.graphics();
-    const baked = (key: string, w: number, h: number, draw: () => void) => {
+    const bake = (key: string, w: number, h: number, draw: () => void) => {
       g.clear();
       draw();
       g.generateTexture(key, w, h);
     };
     for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
-      for (const flash of [false, true]) {
-        const size = ENEMIES[kind].radius * 2 + 12;
-        baked(`enemy-${kind}${flash ? '-flash' : ''}`, size + 16, size + 16, () => this.drawEnemyShape(g, kind, flash, (size + 16) / 2));
-      }
+      const size = ENEMIES[kind].radius * 2 + 28;
+      bake(`enemy-${kind}`, size, size, () => drawEnemyShape(g, kind, size / 2));
     }
-    for (const kind of Object.keys(WATCHMEN) as WatchmanKind[]) {
-      baked(`watchman-${kind}`, 24, 34, () => this.drawWatchmanShape(g, kind));
-    }
-    baked('spark', 8, 8, () => {
-      g.fillStyle(0xffd27a, 1);
+    for (const kind of Object.keys(WATCHMEN) as WatchmanKind[]) bake(`watchman-${kind}`, 24, 34, () => drawWatchmanShape(g, kind));
+    bake('spark', 8, 8, () => {
+      g.fillStyle(0xffffff, 1);
       g.fillCircle(4, 4, 3.5);
     });
-    baked('coin', 10, 10, () => {
+    bake('coin', 10, 10, () => {
       g.fillStyle(0xf4c04a, 1);
       g.fillCircle(5, 5, 4.5);
       g.fillStyle(0xfff2b0, 1);
       g.fillCircle(4, 4, 1.8);
     });
-    baked('glow', 256, 256, () => {
-      // Many faint rings approximate a smooth radial falloff.
-      for (let i = 48; i >= 1; i--) {
-        g.fillStyle(0xffb347, 0.014);
-        g.fillCircle(128, 128, (128 * i) / 48);
+    bake('beam', 4, 4, () => {
+      g.fillStyle(0xffffff, 1);
+      g.fillRect(0, 0, 4, 4);
+    });
+    bake('mist', 256, 128, () => {
+      for (let i = 0; i < 26; i++) {
+        g.fillStyle(0xb9b4e0, 0.035);
+        g.fillEllipse((i * 97) % 256, 20 + ((i * 53) % 90), 90 + ((i * 31) % 70), 30 + ((i * 17) % 24));
       }
     });
     g.destroy();
+    drawScenery(this);
+    drawUpgradeArt(this);
   }
 
-  /** Night sky, ground, a handful of ruined rooftops, the tower and its lantern. */
-  private drawScenery(): void {
-    const g = this.add.graphics();
-    // Sky: stacked bands, darker at the top.
-    const bands = 16;
-    for (let i = 0; i < bands; i++) {
-      const t = i / (bands - 1);
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(
-        new Phaser.Display.Color(8, 7, 20),
-        new Phaser.Display.Color(46, 30, 52),
-        1,
-        t,
-      );
-      g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1);
-      g.fillRect(0, (FIELD.height / bands) * i, FIELD.width, FIELD.height / bands + 1);
-    }
-    // Distant ruined skyline.
-    g.fillStyle(0x15111f, 1);
-    const roofs = [0, 40, 95, 150, 215, 270, 320];
-    roofs.forEach((x, i) => {
-      const h = 60 + ((i * 37) % 55);
-      g.fillRect(x, 470 - h, 46, h + 60);
-      g.fillTriangle(x - 2, 470 - h, x + 48, 470 - h, x + 23, 470 - h - 22);
-    });
-    // Ground.
-    g.fillStyle(0x0d0a14, 1);
-    g.fillRect(0, FIELD.towerY - 6, FIELD.width, FIELD.height - FIELD.towerY + 6);
-    g.fillStyle(0x1a1526, 1);
-    g.fillRect(0, FIELD.towerY - 6, FIELD.width, 3);
-    // Tower body.
-    g.fillStyle(0x2a2338, 1);
-    g.fillRect(FIELD.towerX - 22, FIELD.towerY - 52, 44, 60);
-    g.fillStyle(0x3a3150, 1);
-    g.fillRect(FIELD.towerX - 26, FIELD.towerY - 60, 52, 10);
-    // Lantern room.
-    g.fillStyle(0xffc766, 1);
-    g.fillRect(FIELD.towerX - 9, FIELD.towerY - 84, 18, 24);
-    g.fillStyle(0xfff0c2, 1);
-    g.fillRect(FIELD.towerX - 4, FIELD.towerY - 79, 8, 14);
-    g.fillStyle(0x3a3150, 1);
-    g.fillTriangle(FIELD.towerX - 14, FIELD.towerY - 84, FIELD.towerX + 14, FIELD.towerY - 84, FIELD.towerX, FIELD.towerY - 100);
-    g.setDepth(0);
+  /** Sky, moon, skyline and tower as lit images, plus the lantern Light and drifting mist. */
+  private buildScenery(): void {
+    this.add.image(FIELD.width / 2, FIELD.height / 2, 'sky').setDepth(0);
+    const stars = this.add.image(FIELD.width / 2, FIELD.height / 2, 'stars').setDepth(0.1);
+    this.tweens.add({ targets: stars, alpha: { from: 0.55, to: 1 }, duration: 2400, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    this.add.image(300, 90, 'moon').setDepth(0.2).setBlendMode(Phaser.BlendModes.ADD);
 
-    this.glow = this.add
-      .image(FIELD.towerX, FIELD.towerY - 72, 'glow')
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setScale(1.5)
-      .setDepth(1);
-    this.hurt = this.add.rectangle(FIELD.width / 2, FIELD.height / 2, FIELD.width, FIELD.height, 0xff2a2a, 0).setDepth(50);
-    this.dim = this.add.rectangle(FIELD.width / 2, FIELD.height / 2, FIELD.width, FIELD.height, 0x000000, 0).setDepth(40);
-    this.frost = this.add.rectangle(FIELD.width / 2, FIELD.height / 2, FIELD.width, FIELD.height, 0x8fd0ff, 0).setDepth(41);
-    this.fxLayer = this.add.graphics().setDepth(3);
+    const far = this.add.image(FIELD.width / 2, FIELD.height / 2, 'skylineFar').setDepth(0.5).setLighting(true);
+    const near = this.add.image(FIELD.width / 2, FIELD.height / 2, 'skylineNear').setDepth(0.6).setLighting(true);
+    // Gentle parallax sway so the city feels like it has depth.
+    if (!this.reducedMotion) {
+      this.tweens.add({ targets: far, x: FIELD.width / 2 + 5, duration: 9000, yoyo: true, repeat: -1, ease: 'sine.inout' });
+      this.tweens.add({ targets: near, x: FIELD.width / 2 - 8, duration: 7000, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    }
+    this.add.image(FIELD.width / 2, FIELD.height / 2, 'groundTower').setDepth(1).setLighting(true);
+
+    this.mist = this.add.tileSprite(FIELD.width / 2, 440, FIELD.width, 128, 'mist').setDepth(2).setAlpha(0.7);
+
+    this.lantern = this.lights.addLight(LANTERN.x, LANTERN.y, LANTERN.radius, 0xffb347, 2);
+    this.tweens.add({ targets: this.lantern, intensity: { from: 1.7, to: 2.3 }, duration: 650, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    this.add.image(LANTERN.x, LANTERN.y - 2, 'lanternGlow').setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
+  }
+
+  /** Persistent particle emitters; effects call `explode` on them. */
+  private buildEmitters(): void {
+    // Ambient embers drift up from the ground for the whole run.
+    this.add.particles(0, FIELD.height, 'spark', {
+      emitZone: rectZone(FIELD.width, 10),
+      lifespan: 6000,
+      speedY: { min: -26, max: -8 },
+      speedX: { min: -8, max: 14 },
+      scale: { start: 0.45, end: 0 },
+      alpha: { start: 0.8, end: 0 },
+      color: [0xffd27a, 0xff8a3d],
+      frequency: 260,
+      blendMode: 'ADD',
+    }).setDepth(7);
+    this.sparks = this.add.particles(0, 0, 'spark', {
+      lifespan: { min: 200, max: 450 },
+      speed: { min: 40, max: 160 },
+      scale: { start: 0.8, end: 0 },
+      alpha: { start: 1, end: 0 },
+      color: [0xffffff, 0xffd27a, 0xff8a3d],
+      gravityY: 120,
+      blendMode: 'ADD',
+      emitting: false,
+    }).setDepth(20);
+    this.coins = this.add.particles(0, 0, 'coin', {
+      lifespan: 750,
+      moveToX: COIN_TARGET.x,
+      moveToY: COIN_TARGET.y,
+      scale: { start: 1, end: 0.6 },
+      alpha: { start: 1, end: 0.4 },
+      emitting: false,
+    }).setDepth(30);
   }
 
   // ------------------------------------------------------------ enemy sprites
   /** Create or move the sprite (and tiny HP bar) for one enemy. */
-  private syncEnemy(e: Enemy, now: number): void {
+  private syncEnemy(e: Enemy, state: GameState, now: number): void {
+    const def = ENEMIES[e.kind];
     let sprite = this.sprites.get(e.id);
     if (!sprite) {
-      sprite = this.spritePool.pop() ?? this.add.image(0, 0, `enemy-${e.kind}`).setDepth(5);
-      sprite.setVisible(true).setActive(true);
+      sprite = this.enemyGroup.get(e.x, e.y, `enemy-${e.kind}`) as Phaser.GameObjects.Image | null ?? undefined;
+      if (!sprite) return; // pool exhausted: skip drawing rather than grow without bound
+      sprite.setTexture(`enemy-${e.kind}`).setLighting(true).setActive(true).setVisible(true).setScale(1).setAngle(0);
       this.sprites.set(e.id, sprite);
-      const bar = this.add.rectangle(0, 0, 24, 3, e.kind === 'longNight' ? 0xb04bd8 : 0xe8553b).setDepth(6).setOrigin(0, 0.5);
+      this.wobble.set(
+        e.id,
+        this.tweens.add(
+          def.flying
+            ? { targets: sprite, angle: { from: -9, to: 9 }, duration: 180 + (e.id % 5) * 15, yoyo: true, repeat: -1 }
+            : { targets: sprite, scaleY: { from: 0.93, to: 1.07 }, scaleX: { from: 1.05, to: 0.95 }, duration: (def.boss ? 520 : 260) + (e.id % 7) * 20, yoyo: true, repeat: -1, ease: 'sine.inout' },
+        ),
+      );
+    }
+    const hover = def.flying ? Math.sin(now / 200 + e.id) * 5 - 6 : 0;
+    sprite.setPosition(e.x, e.y + hover).setDepth(5 + e.y / 1000);
+
+    // Hit flash fills the sprite white; ice and stun tint it.
+    if ((this.flashUntil.get(e.id) ?? 0) > now) sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    else if (state.time < e.frozenUntil) sprite.setTint(0x8fd0ff).setTintMode(Phaser.TintModes.MULTIPLY);
+    else if (state.time < e.stunUntil) sprite.setTint(0xffe27a).setTintMode(Phaser.TintModes.MULTIPLY);
+    else if (state.time < e.burnUntil) sprite.setTint(0xff9a5c).setTintMode(Phaser.TintModes.MULTIPLY);
+    else sprite.clearTint();
+
+    let bar = this.hpBars.get(e.id);
+    if (!bar) {
+      bar = this.barPool.pop() ?? this.add.rectangle(0, 0, 24, 3, 0xe8553b).setOrigin(0, 0.5).setDepth(6);
+      bar.setVisible(true).setFillStyle(def.boss ? 0xb04bd8 : 0xe8553b);
       this.hpBars.set(e.id, bar);
     }
-    // Slight bob so the Hollow feel alive without extra frames.
-    const bob = Math.sin(now / 160 + e.id) * 1.5;
-    sprite.setPosition(e.x, e.y + bob);
-    sprite.setDepth(5 + e.y / 1000);
-    const flashing = (this.flashUntil.get(e.id) ?? 0) > now;
-    sprite.setTexture(`enemy-${e.kind}${flashing ? '-flash' : ''}`);
-    // Frozen enemies look icy; stunned ones blink.
-    if (this.session.getState().time < e.frozenUntil) sprite.setTint(0x8fd0ff);
-    else if (this.session.getState().time < e.stunUntil) sprite.setTint(0xffe27a);
-    else sprite.clearTint();
-    const def = ENEMIES[e.kind];
-    const barW = def.radius * 2;
-    const bar = this.hpBars.get(e.id);
+    const ratio = Math.max(0, e.hp / e.maxHp);
+    bar.setVisible(ratio < 1 || def.boss).setPosition(e.x - def.radius, e.y - def.radius - 10).setSize(def.radius * 2 * ratio, def.boss ? 5 : 3);
+  }
+
+  /** Return an enemy sprite and its bar to their pools. */
+  private recycleEnemy(id: number, sprite: Phaser.GameObjects.Image): void {
+    this.wobble.get(id)?.remove();
+    this.wobble.delete(id);
+    sprite.clearTint().setScale(1).setAngle(0);
+    this.enemyGroup.killAndHide(sprite);
+    this.sprites.delete(id);
+    this.flashUntil.delete(id);
+    const bar = this.hpBars.get(id);
     if (bar) {
-      const ratio = Math.max(0, e.hp / e.maxHp);
-      bar.setVisible(ratio < 1 || def.boss).setPosition(e.x - def.radius, e.y - def.radius - 10).setSize(barW * ratio, def.boss ? 5 : 3);
+      bar.setVisible(false);
+      this.barPool.push(bar);
+      this.hpBars.delete(id);
     }
   }
 
-  /** Return an enemy sprite to the pool. */
-  private recycleEnemy(id: number, sprite: Phaser.GameObjects.Image): void {
-    sprite.setVisible(false).setActive(false).clearTint();
-    this.spritePool.push(sprite);
-    this.sprites.delete(id);
-    this.flashUntil.delete(id);
-    this.hpBars.get(id)?.destroy();
-    this.hpBars.delete(id);
+  /** One figure per hired watchman; stars make them a little bigger. */
+  private syncWatchmen(state: GameState): void {
+    for (const w of state.watchmen) {
+      let img = this.watchmanSprites.get(w.id);
+      if (!img) {
+        img = this.add.image(0, 0, `watchman-${w.kind}`).setDepth(4).setLighting(true);
+        this.watchmanSprites.set(w.id, img);
+      }
+      // The Lamplighter stands on the tower's balcony; the rest line the ground.
+      const y = w.kind === 'lamplighter' ? FIELD.towerY - 74 : FIELD.towerY - 8;
+      img.setPosition(FIELD.towerX + WATCHMEN[w.kind].slotX, y).setScale(1 + (w.stars - 1) * 0.12);
+    }
+  }
+
+  /** Burning puddles and Ember Walls: a glowing patch plus a fire emitter per zone. */
+  private syncZones(state: GameState, now: number): void {
+    const live = new Set<number>();
+    for (const z of state.zones) {
+      live.add(z.id);
+      let fx = this.zoneFx.get(z.id);
+      if (!fx) {
+        const rect = this.add.rectangle(z.x + z.w / 2, z.y + z.h / 2, z.w, z.h, z.kind === 'wall' ? 0xff6a2a : 0xff9a3d, 0.35).setDepth(3);
+        const fire = this.add.particles(z.x, z.y, 'spark', {
+          emitZone: rectZone(z.w, z.h),
+          lifespan: { min: 300, max: 700 },
+          speedY: { min: -60, max: -20 },
+          scale: { start: 0.9, end: 0 },
+          alpha: { start: 0.9, end: 0 },
+          color: [0xffe08a, 0xff8a3d, 0xe8421c],
+          frequency: 40,
+          blendMode: 'ADD',
+        }).setDepth(7);
+        fx = { rect, fire };
+        this.zoneFx.set(z.id, fx);
+      }
+      fx.rect.setAlpha(0.3 + 0.12 * Math.sin(now / 110 + z.x));
+    }
+    for (const [id, fx] of this.zoneFx) {
+      if (live.has(id)) continue;
+      fx.rect.destroy();
+      fx.fire.destroy();
+      this.zoneFx.delete(id);
+    }
+  }
+
+  /** Powder Kegs and Mourner graves as small Phaser shapes. */
+  private syncBombsAndGraves(state: GameState): void {
+    const liveBombs = new Set<number>();
+    for (const b of state.bombs) {
+      liveBombs.add(b.id);
+      let o = this.bombFx.get(b.id);
+      if (!o) {
+        o = this.add.circle(b.x, b.y, 8, 0x3a2a1a).setStrokeStyle(2, 0xff8a3d).setDepth(6);
+        this.tweens.add({ targets: o, scale: { from: 1, to: 1.35 }, duration: 160, yoyo: true, repeat: -1 });
+        this.bombFx.set(b.id, o);
+      }
+    }
+    for (const [id, o] of this.bombFx) {
+      if (liveBombs.has(id)) continue;
+      this.tweens.killTweensOf(o);
+      o.destroy();
+      this.bombFx.delete(id);
+    }
+    const liveGraves = new Set<number>();
+    for (const g of state.graves) {
+      liveGraves.add(g.id);
+      if (!this.graveFx.has(g.id)) this.graveFx.set(g.id, this.add.ellipse(g.x, g.y + 8, 22, 9, 0x2a4f58, 0.85).setStrokeStyle(1, 0x7fd0c4).setDepth(3));
+    }
+    for (const [id, o] of this.graveFx) {
+      if (liveGraves.has(id)) continue;
+      o.destroy();
+      this.graveFx.delete(id);
+    }
+  }
+
+  /** Mood: Snuffers and the boss's darkness shrink the lantern and dim the night. */
+  private syncMood(state: GameState): void {
+    const dimmed = state.enemies.some((e) => e.kind === 'snuffer' && (e.x - FIELD.towerX) ** 2 + (e.y - FIELD.towerY) ** 2 <= 260 ** 2) || bossPhase(state.enemies) === 3;
+    this.darkness += ((dimmed ? 1 : 0) - this.darkness) * 0.06;
+    const mix = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.IntegerToColor(AMBIENT_DAY), Phaser.Display.Color.IntegerToColor(AMBIENT_DARK), 100, Math.round(this.darkness * 100));
+    this.lights.setAmbientColor(Phaser.Display.Color.GetColor(mix.r, mix.g, mix.b));
+    this.lantern.radius = Phaser.Math.Linear(LANTERN.radius, LANTERN.darkRadius, this.darkness);
+    if (this.vignette) this.vignette.strength = 0.35 + 0.35 * this.darkness;
+    this.shield.setVisible(state.shield > 0);
+    const hpRatio = Math.max(0.2, state.towerHp / towerMaxHp(state.upgrades));
+    this.lantern.color.set(1, 0.55 + 0.15 * hpRatio, 0.2 + 0.15 * hpRatio); // the wick pales as the tower weakens
+    const frozen = state.enemies.some((e) => state.time < e.frozenUntil);
+    this.frost.setAlpha(Phaser.Math.Linear(this.frost.alpha, frozen ? 0.1 : 0, 0.1));
   }
 
   // ------------------------------------------------------------------- events
@@ -243,40 +360,43 @@ export class BattleScene extends Phaser.Scene {
     switch (e.type) {
       case 'enemyHit':
         this.flashUntil.set(e.enemyId, this.time.now + 70);
-        this.spawnBeam(e.fromX, e.fromY, e.x, e.y);
-        this.spawnFloat(e.x, e.y - 18, String(Math.round(e.damage)), '#ffe9b0');
-        this.burst(e.x, e.y, 3, 60, false);
+        this.beam(e.fromX, e.fromY, e.x, e.y);
+        this.sparks.explode(this.visuals.beamStyle().sparks, e.x, e.y);
+        this.float(e.x, e.y - 18, String(Math.round(e.damage)), '#ffe9b0');
+        this.kick(e.fromX);
         break;
       case 'enemyDied':
-        this.burst(e.x, e.y, 8, 110, false);
-        this.spawnCoin(e.x, e.y);
-        this.spawnFloat(e.x, e.y - 8, `+${e.coins}`, '#f4c04a');
+        this.sparks.explode(10, e.x, e.y);
+        this.coins.explode(1, e.x, e.y);
+        this.float(e.x, e.y - 8, `+${e.coins}`, '#f4c04a');
         break;
       case 'towerHit':
         if (!this.reducedMotion) {
           this.cameras.main.shake(90, 0.004);
-          if (this.hurt) {
-            this.hurt.setAlpha(0.18);
-            this.tweens.add({ targets: this.hurt, alpha: 0, duration: 220 });
-          }
+          this.hurt.setAlpha(0.18);
+          this.tweens.add({ targets: this.hurt, alpha: 0, duration: 220 });
         }
         break;
       case 'towerFell':
         if (!this.reducedMotion) this.cameras.main.flash(300, 255, 200, 120);
         break;
       case 'towerHealed':
-        this.spawnFloat(FIELD.towerX, FIELD.towerY - 110, `+${Math.round(e.amount)}`, '#8ff0a4');
+        this.float(FIELD.towerX, FIELD.towerY - 110, `+${Math.round(e.amount)}`, '#8ff0a4');
         break;
       case 'shockwave':
         this.ring(e.x, e.y - 30, e.radius, 0xffe9b0);
         break;
       case 'bombExploded':
         this.ring(e.x, e.y, e.radius, 0xff8a3d);
-        this.burst(e.x, e.y, 18, 160, false);
+        this.sparks.explode(26, e.x, e.y);
+        this.flashLight(e.x, e.y, 220, 0xff8a3d);
         if (!this.reducedMotion) this.cameras.main.shake(140, 0.006);
         break;
+      case 'upgradeBought':
+        this.visuals.pop(FIELD.towerX, FIELD.towerY - 60, 0xffe9b0);
+        break;
       case 'enemyRevived':
-        this.burst(e.x, e.y, 8, 70, false);
+        this.sparks.explode(8, e.x, e.y);
         break;
       case 'bossPhase':
         if (!this.reducedMotion) {
@@ -292,234 +412,51 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private getParticleImage(texture: string): Phaser.GameObjects.Image {
-    const img = this.particlePool.pop() ?? this.add.image(0, 0, texture).setDepth(20);
-    return img.setTexture(texture).setVisible(true).setActive(true).setAlpha(1).setScale(1);
+  /** A short light streak from the lantern to the target, pooled in a Group and faded by a tween. */
+  private beam(x0: number, y0: number, x1: number, y1: number): void {
+    const img = this.beamGroup.get(x0, y0, 'beam') as Phaser.GameObjects.Image | null;
+    if (!img) return;
+    const len = Phaser.Math.Distance.Between(x0, y0, x1, y1);
+    img
+      .setActive(true)
+      .setVisible(true)
+      .setOrigin(0, 0.5)
+      .setPosition(x0, y0)
+      .setRotation(Phaser.Math.Angle.Between(x0, y0, x1, y1))
+      .setDisplaySize(len, this.visuals.beamStyle().width)
+      .setTint(this.visuals.beamStyle().tint)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(1)
+      .setDepth(15);
+    this.tweens.add({ targets: img, alpha: 0, duration: 110, onComplete: () => this.beamGroup.killAndHide(img) });
   }
 
-  /** Small spark burst. Counts are capped by the pool growing only as needed. */
-  private burst(x: number, y: number, count: number, speed: number, homing: boolean): void {
-    if (this.particles.length > 220) return;
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const s = speed * (0.4 + Math.random() * 0.6);
-      const image = this.getParticleImage('spark').setPosition(x, y);
-      this.particles.push({ image, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, life: 0.35, maxLife: 0.35, homing });
-    }
-  }
-
-  /** A coin that pops up, then flies to the HUD counter. */
-  private spawnCoin(x: number, y: number): void {
-    if (this.particles.length > 220) return;
-    const image = this.getParticleImage('coin').setPosition(x, y);
-    this.particles.push({ image, vx: (Math.random() - 0.5) * 60, vy: -90, life: 1.1, maxLife: 1.1, homing: true });
-  }
-
-  private updateParticles(dt: number): void {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      if (!p) continue;
-      p.life -= dt;
-      if (p.life <= 0) {
-        p.image.setVisible(false).setActive(false);
-        this.particlePool.push(p.image);
-        this.particles.splice(i, 1);
-        continue;
-      }
-      if (p.homing) {
-        // After a short pop, accelerate toward the coin counter.
-        const age = p.maxLife - p.life;
-        if (age > 0.3) {
-          const dx = COIN_TARGET.x - p.image.x;
-          const dy = COIN_TARGET.y - p.image.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const pull = 700 * dt;
-          p.vx += (dx / d) * pull;
-          p.vy += (dy / d) * pull;
-          p.vx *= 0.94;
-          p.vy *= 0.94;
-          if (d < 14) p.life = 0;
-        } else {
-          p.vy += 260 * dt;
-        }
-      } else {
-        p.image.setAlpha(p.life / p.maxLife);
-      }
-      p.image.x += p.vx * dt;
-      p.image.y += p.vy * dt;
-    }
-  }
-
-  // -------------------------------------------------------------------- beams
-  /** Short-lived light streak from the lantern to the target. */
-  private spawnBeam(x0: number, y0: number, x1: number, y1: number): void {
-    const line = this.beamPool.pop() ?? this.add.graphics().setDepth(15);
-    line.setVisible(true).setActive(true).clear();
-    line.lineStyle(2, 0xffd27a, 0.9);
-    line.lineBetween(x0, y0, x1, y1);
-    line.setAlpha(1);
-    this.beams.push({ line, life: 0.09 });
-  }
-
-  private updateBeams(dt: number): void {
-    for (let i = this.beams.length - 1; i >= 0; i--) {
-      const b = this.beams[i];
-      if (!b) continue;
-      b.life -= dt;
-      if (b.life <= 0) {
-        b.line.setVisible(false).setActive(false);
-        this.beamPool.push(b.line);
-        this.beams.splice(i, 1);
-      } else {
-        b.line.setAlpha(b.life / 0.09);
+  /** The watchman whose muzzle fired recoils for a moment. */
+  private kick(fromX: number): void {
+    for (const img of this.watchmanSprites.values()) {
+      if (Math.abs(img.x - fromX) < 1 && !this.tweens.isTweening(img)) {
+        this.tweens.add({ targets: img, scaleY: { from: img.scaleY * 0.88, to: img.scaleY }, duration: 120 });
       }
     }
   }
 
-  // ------------------------------------------------------------- floating text
-  private spawnFloat(x: number, y: number, label: string, color: string): void {
-    if (this.floats.length > 24) return;
+  /** Floating number: a pooled Text that a tween lifts and fades. */
+  private float(x: number, y: number, label: string, color: string): void {
     const text =
       this.floatPool.pop() ??
       this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(30);
-    text.setText(label).setColor(color).setPosition(x, y).setVisible(true).setActive(true).setAlpha(1);
-    this.floats.push({ text, life: 0.7 });
-  }
-
-  private updateFloats(dt: number): void {
-    for (let i = this.floats.length - 1; i >= 0; i--) {
-      const f = this.floats[i];
-      if (!f) continue;
-      f.life -= dt;
-      if (f.life <= 0) {
-        f.text.setVisible(false).setActive(false);
-        this.floatPool.push(f.text);
-        this.floats.splice(i, 1);
-      } else {
-        f.text.y -= 24 * dt;
-        f.text.setAlpha(Math.min(1, f.life / 0.3));
-      }
-    }
-  }
-
-  // ------------------------------------------------------------ enemy shapes
-  /** Draw one Hollow silhouette centred at `c`. Each kind has its own readable shape. */
-  private drawEnemyShape(g: Phaser.GameObjects.Graphics, kind: EnemyKind, flash: boolean, c: number): void {
-    const r = ENEMIES[kind].radius;
-    const body = flash ? 0xffffff : { shambler: 0x3b3160, skitter: 0x4a2f5e, bulwark: 0x2f3a52, gloamMoth: 0x3a3a68, snuffer: 0x55556a, mourner: 0x2a4f58, longNight: 0x24103c }[kind];
-    const rim = flash ? 0xffffff : { shambler: 0x8a7fc4, skitter: 0xc47fa8, bulwark: 0x7f9ac4, gloamMoth: 0x9aa0e8, snuffer: 0xb8b8d0, mourner: 0x7fd0c4, longNight: 0xb04bd8 }[kind];
-    const eye = flash ? 0xffffff : kind === 'longNight' ? 0xff4d6d : 0xffe08a;
-    g.fillStyle(rim, 1);
-    if (kind === 'gloamMoth') {
-      g.fillTriangle(c, c, c - r - 6, c - r, c - r + 2, c + r * 0.6);
-      g.fillTriangle(c, c, c + r + 6, c - r, c + r - 2, c + r * 0.6);
-      g.fillStyle(body, 1);
-      g.fillTriangle(c, c, c - r - 3, c - r + 2, c - r + 3, c + r * 0.4);
-      g.fillTriangle(c, c, c + r + 3, c - r + 2, c + r - 3, c + r * 0.4);
-      g.fillEllipse(c, c, r * 0.9, r * 1.5);
-    } else if (kind === 'skitter') {
-      g.fillEllipse(c, c, r * 2 + 3, r * 1.6 + 3);
-      for (const dx of [-r, -r / 3, r / 3, r]) g.fillTriangle(c + dx - 2, c + r * 0.5, c + dx + 2, c + r * 0.5, c + dx * 1.5, c + r * 1.4);
-      g.fillStyle(body, 1);
-      g.fillEllipse(c, c, r * 2, r * 1.6);
-    } else if (kind === 'bulwark') {
-      g.fillRoundedRect(c - r - 2, c - r - 2, r * 2 + 4, r * 2 + 6, 6);
-      g.fillStyle(body, 1);
-      g.fillRoundedRect(c - r, c - r, r * 2, r * 2 + 2, 5);
-      g.fillStyle(rim, 1);
-      g.fillRect(c - r + 3, c - 2, r * 2 - 6, 3); // armour plate
-    } else if (kind === 'mourner') {
-      g.fillTriangle(c, c - r - 2, c - r - 3, c + r + 4, c + r + 3, c + r + 4);
-      g.fillStyle(body, 1);
-      g.fillTriangle(c, c - r, c - r, c + r + 2, c + r, c + r + 2);
-    } else if (kind === 'longNight') {
-      g.fillEllipse(c, c, r * 2 + 6, r * 2.1 + 6);
-      g.fillTriangle(c - r, c - r * 0.6, c - r * 0.6, c - r * 1.5, c - r * 0.2, c - r * 0.7);
-      g.fillTriangle(c + r, c - r * 0.6, c + r * 0.6, c - r * 1.5, c + r * 0.2, c - r * 0.7);
-      g.fillStyle(body, 1);
-      g.fillEllipse(c, c, r * 2, r * 2.1);
-    } else {
-      g.fillEllipse(c, c, r * 2 + 4, r * 2.1 + 4);
-      g.fillStyle(body, 1);
-      g.fillEllipse(c, c, r * 2, r * 2.1);
-      g.fillCircle(c - r * 0.45, c + r * 1.05, 4);
-      g.fillCircle(c + r * 0.55, c + r * 1.1, 4);
-    }
-    if (kind === 'snuffer') {
-      g.fillStyle(0x000000, 0.5);
-      g.fillCircle(c, c - r - 4, 4); // smoke wisp
-    }
-    g.fillStyle(eye, 1);
-    const ey = kind === 'mourner' ? c : c - r * 0.1;
-    g.fillCircle(c - r * 0.3, ey, kind === 'longNight' ? 4 : 2.4);
-    g.fillCircle(c + r * 0.3, ey, kind === 'longNight' ? 4 : 2.4);
-  }
-
-  /** Little figure standing beside the tower, one colour per role. */
-  private drawWatchmanShape(g: Phaser.GameObjects.Graphics, kind: WatchmanKind): void {
-    const col = { lamplighter: 0xffc766, bellringer: 0xd8b4fe, mothHunter: 0x8fd0ff, tinker: 0xff8a5c, chandler: 0x8ff0a4 }[kind];
-    g.fillStyle(0x1a1526, 1);
-    g.fillRoundedRect(5, 12, 14, 20, 4);
-    g.fillStyle(col, 1);
-    g.fillCircle(12, 9, 6);
-    g.fillRect(8, 18, 8, 3);
-    if (kind === 'bellringer') g.fillCircle(19, 22, 3);
-    if (kind === 'mothHunter') g.fillRect(14, 16, 9, 2);
-    if (kind === 'tinker') g.fillRect(2, 20, 5, 6);
-    if (kind === 'chandler') g.fillRect(17, 14, 3, 8);
-  }
-
-  /** Keep one figure per hired watchman, with a star pip row. */
-  private syncWatchmen(state: GameState): void {
-    for (const w of state.watchmen) {
-      let img = this.watchmanSprites.get(w.id);
-      if (!img) {
-        img = this.add.image(0, 0, `watchman-${w.kind}`).setDepth(4);
-        this.watchmanSprites.set(w.id, img);
-      }
-      const bob = w.kind === 'lamplighter' ? 0 : Math.sin(this.time.now / 400 + w.id) * 0.8;
-      // The Lamplighter stands on the tower's balcony; the rest line the ground.
-      const y = w.kind === 'lamplighter' ? FIELD.towerY - 74 : FIELD.towerY - 8;
-      img.setPosition(FIELD.towerX + WATCHMEN[w.kind].slotX, y + bob).setScale(1 + (w.stars - 1) * 0.12);
-    }
-  }
-
-  /** Redraw ground effects, bombs, graves and the tower shield each frame. */
-  private drawWorld(state: GameState, now: number): void {
-    const g = this.fxLayer;
-    if (!g) return;
-    g.clear();
-    const flicker = 0.55 + 0.25 * Math.sin(now / 90);
-    for (const z of state.zones) {
-      const wall = z.kind === 'wall';
-      g.fillStyle(wall ? 0xff6a2a : 0xff9a3d, wall ? flicker : 0.35 + 0.15 * Math.sin(now / 120 + z.x));
-      g.fillRoundedRect(z.x, z.y, z.w, z.h, 6);
-      g.fillStyle(0xffe08a, 0.5 * flicker);
-      g.fillRoundedRect(z.x + 4, z.y + z.h * 0.3, Math.max(0, z.w - 8), z.h * 0.4, 4);
-    }
-    for (const gr of state.graves) {
-      g.fillStyle(0x2a4f58, 0.8);
-      g.fillEllipse(gr.x, gr.y + 8, 22, 9);
-      g.lineStyle(1, 0x7fd0c4, 0.6);
-      g.strokeCircle(gr.x, gr.y + 6, 6 + 2 * Math.sin(now / 150));
-    }
-    for (const b of state.bombs) {
-      const left = Math.max(0, b.at - state.time);
-      g.fillStyle(0x3a2a1a, 1);
-      g.fillCircle(b.x, b.y, 8);
-      g.fillStyle(left % 0.3 < 0.15 ? 0xff4d4d : 0xffe08a, 1);
-      g.fillCircle(b.x + 4, b.y - 9, 2.5);
-      g.lineStyle(1, 0xff8a3d, 0.35);
-      g.strokeCircle(b.x, b.y, SKILL_FX.powderKeg.radius);
-    }
-    if (state.shield > 0) {
-      g.lineStyle(2, 0x8fd0ff, 0.5 + 0.2 * Math.sin(now / 200));
-      g.strokeCircle(FIELD.towerX, FIELD.towerY - 40, 62);
-    }
-    // Darkness: Snuffers near the tower or the boss's third phase dim the field.
-    const dimmed = state.enemies.some((e) => e.kind === 'snuffer' && (e.x - FIELD.towerX) ** 2 + (e.y - FIELD.towerY) ** 2 <= SNUFFER.range ** 2) || bossPhase(state.enemies) === 3;
-    if (this.dim) this.dim.setAlpha(Phaser.Math.Linear(this.dim.alpha, dimmed ? 0.35 : 0, 0.08));
-    if (this.frost) this.frost.setAlpha(Phaser.Math.Linear(this.frost.alpha, state.enemies.some((e) => state.time < e.frozenUntil) ? 0.1 : 0, 0.1));
+    text.setText(label).setColor(color).setPosition(x, y).setAlpha(1).setVisible(true);
+    this.tweens.add({
+      targets: text,
+      y: y - 18,
+      alpha: 0,
+      duration: 650,
+      ease: 'quad.out',
+      onComplete: () => {
+        text.setVisible(false);
+        this.floatPool.push(text);
+      },
+    });
   }
 
   /** A ring that expands and fades (shockwaves, explosions). */
@@ -528,23 +465,31 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: ring, radius, alpha: 0, duration: 320, onComplete: () => ring.destroy() });
   }
 
+  /** A brief extra Light for explosions; removed when its tween ends. */
+  private flashLight(x: number, y: number, radius: number, color: number): void {
+    const light = this.lights.addLight(x, y, radius, color, 2.5);
+    this.tweens.add({ targets: light, intensity: 0, duration: 300, onComplete: () => this.lights.removeLight(light) });
+  }
+
   /** Visuals for skills that have no per-hit effect of their own. */
   private onSkill(id: string, x: number, y: number): void {
     switch (id) {
       case 'stillfrost':
-        this.frost?.setAlpha(0.35);
+        this.frost.setAlpha(0.35);
         break;
       case 'dawnbreak': {
-        const beam = this.add.rectangle(FIELD.towerX, FIELD.towerY - 80, 14, FIELD.height, 0xfff0c2, 0.85).setOrigin(0.5, 1).setDepth(26);
+        const beam = this.add.rectangle(FIELD.towerX, FIELD.towerY - 80, 14, FIELD.height, 0xfff0c2, 0.85).setOrigin(0.5, 1).setDepth(26).setBlendMode(Phaser.BlendModes.ADD);
         this.tweens.add({ targets: beam, scaleX: 40, alpha: 0, duration: 500, onComplete: () => beam.destroy() });
+        this.flashLight(FIELD.towerX, FIELD.towerY - 200, 600, 0xfff0c2);
         if (!this.reducedMotion) this.cameras.main.flash(200, 255, 240, 190);
         break;
       }
       case 'powderKeg':
-        this.ring(x, y, 20, 0xffe08a);
+        this.ring(x, y, SKILL_FX.powderKeg.radius / 3, 0xffe08a);
         break;
       case 'secondWind':
         this.ring(FIELD.towerX, FIELD.towerY - 72, 90, 0xffc766);
+        this.flashLight(FIELD.towerX, FIELD.towerY - 72, 360, 0xffc766);
         break;
       default:
         break;
