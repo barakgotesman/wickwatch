@@ -48,12 +48,12 @@ describe('save', () => {
     const full = { setItem: () => { throw new Error('quota'); } };
     expect(writeSave(toSave(createInitialState(1), 1), full)).toBe(false);
   });
-  it('migrates a v1 save to v2 with the starting watchman and skill', () => {
+  it('migrates a v1 save to the current version with the starting watchman and skill', () => {
     const v1 = { version: 1, savedAt: 5, run: { wave: 4, coins: 10, kills: 3, upgrades: { flame: 1, tempo: 0, ironwork: 0 } } };
     const r = loadSave(memory({ [SAVE_KEY]: JSON.stringify(v1) }));
     expect(r.status).toBe('ok');
     if (r.status !== 'ok') return;
-    expect(r.save.version).toBe(2);
+    expect(r.save.version).toBe(3);
     const state = fromSave(r.save, 1);
     expect(state.wave).toBe(4);
     expect(state.watchmen.map((w) => w.kind)).toEqual(['lamplighter']);
@@ -73,5 +73,24 @@ describe('save', () => {
   it('rejects an unknown watchman kind', () => {
     const bad = { version: 2, savedAt: 1, run: { wave: 1, coins: 0, kills: 0, upgrades: { flame: 0, tempo: 0, ironwork: 0 }, watchmen: [{ kind: 'dragon', stars: 1 }], equipped: [null, null, null] } };
     expect(loadSave(memory({ [SAVE_KEY]: JSON.stringify(bad) })).status).toBe('corrupt');
+  });
+  it('migrates a v2 save to v3 with empty task progress and the best wave', () => {
+    const v2 = { version: 2, savedAt: 5, run: { wave: 9, coins: 10, kills: 3, upgrades: { flame: 1, tempo: 0, ironwork: 0 }, watchmen: [{ kind: 'lamplighter', stars: 2 }], equipped: ['flareRain', null, null] } };
+    const r = loadSave(memory({ [SAVE_KEY]: JSON.stringify(v2) }));
+    if (r.status !== 'ok') throw new Error('expected ok');
+    const state = fromSave(r.save, 1);
+    expect(state.bestWave).toBe(9);
+    expect(state.claimedTasks).toEqual([]);
+    expect(state.killsByKind.shambler).toBe(0);
+  });
+  it('round-trips task progress', () => {
+    const base = createInitialState(1);
+    const state = { ...base, bestWave: 12, claimedTasks: ['wave-5'], killsByKind: { ...base.killsByKind, skitter: 7 }, skillUses: { ...base.skillUses, flareRain: 3 } };
+    const store = memory();
+    writeSave(toSave(state, 1), store);
+    const r = loadSave(store);
+    if (r.status !== 'ok') throw new Error('expected ok');
+    const back = fromSave(r.save, 1);
+    expect([back.bestWave, back.claimedTasks, back.killsByKind.skitter, back.skillUses.flareRain]).toEqual([12, ['wave-5'], 7, 3]);
   });
 });

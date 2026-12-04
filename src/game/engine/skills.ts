@@ -56,6 +56,7 @@ export function triggerSkill(d: Draft, id: SkillId, x?: number, y?: number): boo
   const def = SKILLS[id];
   const spot = x !== undefined && y !== undefined ? { x: clamp(x, 0, FIELD.width), y: clamp(y, 0, FIELD.towerY - 20) } : bestSpot(d);
   d.skills[id] = def.cooldown;
+  d.skillUses[id] += 1;
   d.events.push({ type: 'skillUsed', id, x: spot.x, y: spot.y });
   switch (id) {
     case 'flareRain': {

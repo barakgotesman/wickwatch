@@ -96,6 +96,14 @@ export interface GameState {
   /** Second Wind lasts until this engine time. */
   readonly hasteUntil: number;
   readonly kills: number;
+  /** Kills per Hollow kind (feeds tasks). */
+  readonly killsByKind: Readonly<Record<EnemyKind, number>>;
+  /** Times each skill was used (feeds tasks). */
+  readonly skillUses: Readonly<Record<SkillId, number>>;
+  /** Highest wave reached so far. */
+  readonly bestWave: number;
+  /** Ids of tasks whose reward was collected. */
+  readonly claimedTasks: readonly string[];
 }
 
 /** Things that happened during a step; rendering turns them into effects. */
@@ -116,6 +124,7 @@ export type GameEvent =
   | { readonly type: 'bossPhase'; readonly phase: 1 | 2 | 3 }
   | { readonly type: 'watchmanHired'; readonly kind: WatchmanKind }
   | { readonly type: 'watchmanStarred'; readonly kind: WatchmanKind; readonly stars: number }
+  | { readonly type: 'taskClaimed'; readonly id: string; readonly reward: number }
   | { readonly type: 'upgradeBought'; readonly id: UpgradeId; readonly level: number };
 
 /** Commands are the only way UI or rendering ask the engine to change things. */
@@ -124,4 +133,5 @@ export type Command =
   | { readonly type: 'hireWatchman'; readonly kind: WatchmanKind }
   | { readonly type: 'starWatchman'; readonly kind: WatchmanKind }
   | { readonly type: 'useSkill'; readonly id: SkillId; readonly x?: number; readonly y?: number }
+  | { readonly type: 'claimTask'; readonly id: string }
   | { readonly type: 'equipSkill'; readonly slot: number; readonly id: SkillId };

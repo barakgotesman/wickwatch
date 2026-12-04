@@ -9,7 +9,7 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
  * fresh copies, so the caller's state is never touched; the result is frozen
  * back into a GameState at the end of the step.
  */
-export interface Draft extends Omit<Mutable<GameState>, 'enemies' | 'watchmen' | 'zones' | 'bombs' | 'graves' | 'queue' | 'skills' | 'equipped'> {
+export interface Draft extends Omit<Mutable<GameState>, 'enemies' | 'watchmen' | 'zones' | 'bombs' | 'graves' | 'queue' | 'skills' | 'equipped' | 'killsByKind' | 'skillUses'> {
   enemies: Mutable<Enemy>[];
   watchmen: Mutable<Watchman>[];
   zones: Mutable<Zone>[];
@@ -18,6 +18,8 @@ export interface Draft extends Omit<Mutable<GameState>, 'enemies' | 'watchmen' |
   queue: GameState['queue'][number][];
   skills: Mutable<Record<keyof GameState['skills'], number>>;
   equipped: (GameState['equipped'][number])[];
+  killsByKind: Mutable<GameState['killsByKind']>;
+  skillUses: Mutable<GameState['skillUses']>;
   events: GameEvent[];
 }
 
@@ -33,6 +35,8 @@ export function toDraft(s: GameState): Draft {
     queue: [...s.queue],
     skills: { ...s.skills },
     equipped: [...s.equipped],
+    killsByKind: { ...s.killsByKind },
+    skillUses: { ...s.skillUses },
     events: [],
   };
 }

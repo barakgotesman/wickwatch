@@ -12,7 +12,7 @@ import type { GameState, SkillId, Watchman } from '@/types/game';
 export const SAVE_KEY = 'wickwatch.save';
 /** A corrupt save is moved here instead of being wiped, so nothing is lost silently. */
 export const BACKUP_KEY = 'wickwatch.save.corrupt';
-export const CURRENT_VERSION = 2;
+export const CURRENT_VERSION = 3;
 
 const upgradeLevel = z.number().int().min(0).max(10_000);
 const upgrades = z.object({ flame: upgradeLevel, tempo: upgradeLevel, ironwork: upgradeLevel });
@@ -36,7 +36,25 @@ export const saveV2 = z.object({
     equipped: z.array(z.enum(SKILL_ORDER as [string, ...string[]]).nullable()).length(SKILL_SLOTS),
   }),
 });
-export type Save = z.infer<typeof saveV2>;
+
+const ENEMY_KINDS = ['shambler', 'skitter', 'bulwark', 'gloamMoth', 'snuffer', 'mourner', 'longNight'] as const;
+const counter = z.number().int().min(0);
+
+/** v3 adds task progress: kills per Hollow kind, skill uses, best wave and claimed task ids. */
+export const saveV3 = z.object({
+  version: z.literal(3),
+  savedAt: saveV2.shape.savedAt,
+  run: z.object({
+    ...saveV2.shape.run.shape,
+    stats: z.object({
+      killsByKind: z.object(Object.fromEntries(ENEMY_KINDS.map((k) => [k, counter])) as Record<(typeof ENEMY_KINDS)[number], typeof counter>),
+      skillUses: z.object(Object.fromEntries(SKILL_ORDER.map((k) => [k, counter])) as Record<SkillId, typeof counter>),
+      bestWave: z.number().int().min(1).max(100_000),
+      claimed: z.array(z.string().max(64)).max(200),
+    }),
+  }),
+});
+export type Save = z.infer<typeof saveV3>;
 
 /** Result of reading the save slot. */
 export type LoadResult =
@@ -49,6 +67,12 @@ const migrations: Readonly<Record<number, (data: unknown) => unknown>> = {
   1: (data) => {
     const v1 = saveV1.parse(data);
     return { ...v1, version: 2, run: { ...v1.run, watchmen: [{ kind: 'lamplighter', stars: 1 }], equipped: ['flareRain', null, null] } };
+  },
+  2: (data) => {
+    const v2 = saveV2.parse(data);
+    // Older runs have no per-kind history, so tasks start from zero (best wave is known).
+    const fresh = createInitialState();
+    return { ...v2, version: 3, run: { ...v2.run, stats: { killsByKind: fresh.killsByKind, skillUses: fresh.skillUses, bestWave: v2.run.wave, claimed: [] } } };
   },
 };
 
@@ -96,7 +120,7 @@ export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> = default
   if (text === null) return { status: 'none' };
   try {
     const parsed: unknown = JSON.parse(text);
-    const result = saveV2.safeParse(migrate(parsed));
+    const result = saveV3.safeParse(migrate(parsed));
     if (!result.success) throw new Error(result.error.issues[0]?.message ?? 'The save data is invalid.');
     return { status: 'ok', save: result.data };
   } catch (err) {
@@ -113,7 +137,7 @@ export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> = default
 /** Build a save from live state. */
 export function toSave(state: GameState, savedAt: number): Save {
   return {
-    version: 2,
+    version: 3,
     savedAt,
     run: {
       wave: state.wave,
@@ -122,6 +146,7 @@ export function toSave(state: GameState, savedAt: number): Save {
       upgrades: { ...state.upgrades },
       watchmen: state.watchmen.map((w) => ({ kind: w.kind, stars: w.stars })),
       equipped: [...state.equipped],
+      stats: { killsByKind: { ...state.killsByKind }, skillUses: { ...state.skillUses }, bestWave: state.bestWave, claimed: [...state.claimedTasks] },
     },
   };
 }
@@ -140,6 +165,10 @@ export function fromSave(save: Save, seed?: number): GameState {
     spawnTimer: WAVES.firstSpawnDelay,
     coins: save.run.coins,
     kills: save.run.kills,
+    killsByKind: save.run.stats.killsByKind,
+    skillUses: save.run.stats.skillUses,
+    bestWave: Math.max(save.run.wave, save.run.stats.bestWave),
+    claimedTasks: save.run.stats.claimed,
     upgrades: save.run.upgrades,
     watchmen,
     equipped: save.run.equipped as (SkillId | null)[],

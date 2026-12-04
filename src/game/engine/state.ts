@@ -1,13 +1,18 @@
 import { START, WAVES } from '@/data/balance';
 import { SKILL_ORDER, SKILL_SLOTS } from '@/data/skills';
 import { SPECIAL } from '@/data/watchmen';
-import type { GameState, SkillId, Watchman } from '@/types/game';
+import type { EnemyKind, GameState, SkillId, Watchman } from '@/types/game';
 import { buildWave } from './waves';
 import { towerMaxHp } from './stats';
 
 /** Zeroed cooldowns for every skill. */
 export function freshSkills(): Record<SkillId, number> {
   return Object.fromEntries(SKILL_ORDER.map((id) => [id, 0])) as Record<SkillId, number>;
+}
+
+/** Zeroed counters for every Hollow kind. */
+export function freshKills(): Record<EnemyKind, number> {
+  return { shambler: 0, skitter: 0, bulwark: 0, gloamMoth: 0, snuffer: 0, mourner: 0, longNight: 0 };
 }
 
 /** Empty equip slots with the first skill in slot one. */
@@ -48,6 +53,10 @@ export function createInitialState(seed: number = START.seed): GameState {
     equipped: defaultEquipped(),
     hasteUntil: 0,
     kills: 0,
+    killsByKind: freshKills(),
+    skillUses: freshSkills(),
+    bestWave: 1,
+    claimedTasks: [],
   };
 }
 

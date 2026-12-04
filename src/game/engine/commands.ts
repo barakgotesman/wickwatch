@@ -6,6 +6,7 @@ import { fromDraft, toDraft } from './draft';
 import { isUnlocked, triggerSkill } from './skills';
 import { towerMaxHp, upgradeCost } from './stats';
 import type { StepResult } from './step';
+import { claimTask } from './tasks';
 
 /** Apply a player command. Invalid or unaffordable commands are ignored (state unchanged). */
 export function applyCommand(state: GameState, command: Command): StepResult {
@@ -42,6 +43,11 @@ export function applyCommand(state: GameState, command: Command): StepResult {
       if (!triggerSkill(d, command.id, command.x, command.y)) return none;
       const events = d.events;
       return { state: fromDraft(d), events };
+    }
+    case 'claimTask': {
+      const paid = claimTask(state, command.id);
+      if (!paid) return none;
+      return { state: paid.state, events: [{ type: 'taskClaimed', id: command.id, reward: paid.reward }] };
     }
     case 'equipSkill': {
       if (command.slot < 0 || command.slot >= SKILL_SLOTS || !(command.id in SKILLS) || !isUnlocked(command.id, state.wave)) return none;

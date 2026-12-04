@@ -153,6 +153,7 @@ function resolveDeaths(d: Draft): void {
     const reward = killCoins(e.kind, d.wave);
     d.coins += reward;
     d.kills += 1;
+    d.killsByKind[e.kind] += 1;
     d.events.push({ type: 'enemyDied', enemyId: e.id, kind: e.kind, x: e.x, y: e.y, coins: reward });
     if (e.kind === 'shambler' && mourners.some((m) => (m.x - e.x) ** 2 + (m.y - e.y) ** 2 <= MOURNER.reviveRange ** 2)) {
       d.graves.push({ id: d.nextId++, x: e.x, y: e.y, at: d.time + MOURNER.reviveDelay });
@@ -174,6 +175,7 @@ export function step(prev: GameState, dt: number): StepResult {
     d.restTimer -= dt;
     if (d.restTimer <= 0) {
       d.wave += 1;
+      d.bestWave = Math.max(d.bestWave, d.wave);
       beginWave(d);
     }
   }
