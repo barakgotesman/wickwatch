@@ -35,3 +35,8 @@ export function startAutosave(session: GameSession, onFailure: SaveFailureListen
     window.removeEventListener('pagehide', save);
   };
 }
+
+/** Write the current state to storage right now. Returns false when storage refuses. */
+export function saveNow(session: GameSession): boolean {
+  return writeSave(toSave(session.getState(), Date.now()));
+}

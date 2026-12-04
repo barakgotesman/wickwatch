@@ -6,8 +6,8 @@ export async function startGame(page: Page): Promise<void> {
   await page.getByTestId('menu-play').click();
 }
 
-/** After a reload the menu shows again: press Play once more. */
+/** Reload the page. The URL is /play, so the battlefield comes straight back. */
 export async function resume(page: Page): Promise<void> {
   await page.reload();
-  await page.getByTestId('menu-play').click();
+  await page.locator('[data-testid="battlefield"] canvas').waitFor();
 }

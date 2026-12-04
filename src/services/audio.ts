@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { GameEvent, SkillId, WatchmanKind } from '@/types/game';
-import { getAudioSettings, subscribeAudioSettings } from './audioSettings';
+import { getAudioSettings } from './audioSettings';
+import { music, type Track } from './music';
 
 /** Folder the generated clips live in (see scripts/make_audio.py). */
 const BASE = 'audio/';
@@ -15,12 +16,6 @@ export const SFX_KEYS = [
 
 /** A sound effect key. */
 export type SfxKey = (typeof SFX_KEYS)[number];
-
-/** Music loop keys, each shipped as ogg + mp3. */
-export const MUSIC_KEYS = ['music_night', 'music_boss'] as const;
-
-/** A music key. */
-export type MusicKey = (typeof MUSIC_KEYS)[number];
 
 /** Minimum gap (ms) between two plays of the same effect, so a barrage does not turn into noise. */
 const MIN_GAP_MS: Partial<Record<SfxKey, number>> = {
@@ -41,11 +36,10 @@ const SKILL_SFX: Record<SkillId, SfxKey> = {
   emberWall: 'skill_wall',
 };
 
-/** Queue every audio file on a Phaser loader. Call from a scene's preload. */
+/** Queue every sound effect on a Phaser loader (music is handled by services/music). Call from a scene's preload. */
 export function preloadAudio(load: Phaser.Loader.LoaderPlugin): void {
   load.setPath(BASE);
   for (const key of SFX_KEYS) load.audio(key, `${key}.mp3`);
-  for (const key of MUSIC_KEYS) load.audio(key, [`${key}.ogg`, `${key}.mp3`]);
   load.setPath('');
 }
 
@@ -62,26 +56,20 @@ export function shotSound(source: WatchmanKind | undefined): SfxKey | null {
 }
 
 /**
- * Turns engine events into sound. It only listens: it never feeds anything back
- * into the engine. Works with any Phaser sound manager and obeys the shared settings.
+ * Turns engine events into sound effects and picks the soundtrack track. It only listens: it never
+ * feeds anything back into the engine. Effects go through Phaser's sound manager; music lives in
+ * the app-wide player so it never restarts when screens change.
  */
 export class AudioDirector {
   private readonly sound: Phaser.Sound.BaseSoundManager;
   private readonly now: () => number;
   private readonly lastPlayed = new Map<SfxKey, number>();
-  private readonly music = new Map<MusicKey, Phaser.Sound.BaseSound>();
-  private target: MusicKey = 'music_night';
-  private unsubscribe: () => void;
-  private readonly goals = new Map<MusicKey, number>();
-  private readonly fader: ReturnType<typeof setInterval>;
 
-  /** Create the director and start the night loop (it begins once the browser unlocks audio). */
+  /** Create the director; the night track is requested straight away (it continues from the menu). */
   constructor(sound: Phaser.Sound.BaseSoundManager, now: () => number = () => performance.now()) {
     this.sound = sound;
     this.now = now;
-    this.unsubscribe = subscribeAudioSettings(() => this.applySettings());
-    this.startMusic();
-    this.fader = setInterval(() => this.tick(), 50);
+    music.setTrack('music_night');
   }
 
   /** Map one engine event to sounds. */
@@ -140,43 +128,13 @@ export class AudioDirector {
     this.sound.play(key, { volume: (GAIN[key] ?? 0.8) * settings.sfx, rate });
   }
 
-  /** Switch the looping track, crossfading over about a second. */
-  setMusic(key: MusicKey): void {
-    if (this.target === key) return;
-    this.target = key;
-    this.applySettings();
+  /** Switch the soundtrack (night / boss); the player crossfades. */
+  setMusic(key: Track): void {
+    music.setTrack(key);
   }
 
-  /** Stop everything and release listeners. Call on scene shutdown. */
+  /** Nothing to release: effects are one-shots and music belongs to the app. */
   destroy(): void {
-    this.unsubscribe();
-    clearInterval(this.fader);
-    this.music.forEach((s) => s.destroy());
-    this.music.clear();
-  }
-
-  /** Create both loops, silent; the active one is faded in by `applySettings`. */
-  private startMusic(): void {
-    for (const key of MUSIC_KEYS) {
-      const s = this.sound.add(key, { loop: true, volume: 0 });
-      this.music.set(key, s);
-      s.play();
-    }
-    this.applySettings();
-  }
-
-  /** Set each loop's fade goal from mute, volume and the active track. */
-  private applySettings(): void {
-    const { muted, music } = getAudioSettings();
-    this.music.forEach((_s, key) => this.goals.set(key, muted || key !== this.target ? 0 : music));
-  }
-
-  /** Move every loop's volume a small step toward its goal (about 1 s for a full fade). */
-  private tick(): void {
-    this.music.forEach((s, key) => {
-      const sound = s as Phaser.Sound.BaseSound & { volume: number };
-      const diff = (this.goals.get(key) ?? 0) - sound.volume;
-      sound.volume = Math.abs(diff) < 0.03 ? sound.volume + diff : sound.volume + Math.sign(diff) * 0.03;
-    });
+    this.lastPlayed.clear();
   }
 }

@@ -1,4 +1,10 @@
 import { useState, useSyncExternalStore } from 'react';
+import { useNavigate } from 'react-router';
+import { saveNow } from '@/app/autosave';
+import { useNotice } from '@/app/notice';
+import { ROUTES } from '@/app/routes';
+import { createInitialState } from '@/game/engine';
+import { useSession } from '@/hooks/useSession';
 import { SoundIcon } from '@/components/icons';
 import { t } from '@/i18n';
 import { playClick } from '@/services/menuAudio';
@@ -28,11 +34,20 @@ function Slider({ label, value, onChange, testId }: { label: string; value: numb
 }
 
 /** Sound settings and a two-step "erase progress" control. */
-export function SettingsScreen({ onBack, onErase }: { onBack: () => void; onErase: () => void }) {
+export function SettingsScreen() {
+  const session = useSession();
+  const navigate = useNavigate();
+  const notice = useNotice();
+  /** Start a fresh run and save it at once. */
+  const erase = () => {
+    session.reset(createInitialState());
+    if (!saveNow(session)) notice(t('save.unavailable'));
+    navigate(ROUTES.menu);
+  };
   const settings = useSyncExternalStore(subscribeAudioSettings, getAudioSettings);
   const [confirming, setConfirming] = useState(false);
   return (
-    <MenuScreen title={t('menu.settings')} onBack={onBack} testId="settings">
+    <MenuScreen title={t('menu.settings')} testId="settings">
       <section className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-black/45 p-4 backdrop-blur-sm">
         <button
           type="button"
@@ -53,7 +68,7 @@ export function SettingsScreen({ onBack, onErase }: { onBack: () => void; onEras
         <p className="mb-3 text-[13px] text-slate-300">{t('settings.eraseInfo')}</p>
         {confirming ? (
           <div className="flex gap-2">
-            <button type="button" data-testid="settings-erase-confirm" onClick={() => { setConfirming(false); onErase(); }} className="flex-1 rounded-xl bg-rose-500 py-2.5 text-sm font-extrabold text-white active:scale-95">{t('settings.eraseConfirm')}</button>
+            <button type="button" data-testid="settings-erase-confirm" onClick={() => { setConfirming(false); erase(); }} className="flex-1 rounded-xl bg-rose-500 py-2.5 text-sm font-extrabold text-white active:scale-95">{t('settings.eraseConfirm')}</button>
             <button type="button" data-testid="settings-erase-cancel" onClick={() => setConfirming(false)} className="flex-1 rounded-xl bg-white/10 py-2.5 text-sm font-bold text-slate-100 active:scale-95">{t('settings.cancel')}</button>
           </div>
         ) : (

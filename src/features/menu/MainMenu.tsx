@@ -1,13 +1,13 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { ROUTES } from '@/app/routes';
 import { MoonIcon } from '@/components/icons';
 import { useSessionSelector } from '@/hooks/useSession';
 import { t } from '@/i18n';
-import { playClick, useMenuMusic } from '@/services/menuAudio';
+import { music } from '@/services/music';
+import { playClick } from '@/services/menuAudio';
 import { Logo } from './Logo';
 import { MenuBackground } from './MenuBackground';
-
-/** Screens reachable from the menu. */
-export type MenuTarget = 'play' | 'howto' | 'settings';
 
 /** A wide menu button with an icon; `primary` is the gold call to action. */
 function MenuButton({ icon, label, onClick, primary = false, testId, badge }: { icon: ReactNode; label: string; onClick: () => void; primary?: boolean; testId: string; badge?: ReactNode }) {
@@ -44,8 +44,9 @@ const GearGlyph = () => (
 );
 
 /** The main menu: animated night scene, logo and three buttons. Continues the saved run when there is one. */
-export function MainMenu({ onSelect }: { onSelect: (target: MenuTarget) => void }) {
-  useMenuMusic(true);
+export function MainMenu() {
+  const navigate = useNavigate();
+  useEffect(() => music.setTrack('music_night'), []); // back from a boss fight: return to the calm theme
   const bestWave = useSessionSelector((s) => s.bestWave);
   const hasProgress = useSessionSelector((s) => s.bestWave > 1 || s.kills > 0);
   return (
@@ -61,7 +62,7 @@ export function MainMenu({ onSelect }: { onSelect: (target: MenuTarget) => void 
             testId="menu-play"
             icon={<PlayGlyph />}
             label={t(hasProgress ? 'menu.continue' : 'menu.play')}
-            onClick={() => onSelect('play')}
+            onClick={() => navigate(ROUTES.play)}
             badge={
               hasProgress ? (
                 <span className="flex items-center gap-1 rounded-full bg-black/25 py-0.5 pl-1 pr-2.5 text-sm">
@@ -71,8 +72,8 @@ export function MainMenu({ onSelect }: { onSelect: (target: MenuTarget) => void 
               ) : undefined
             }
           />
-          <MenuButton testId="menu-howto" icon={<BookGlyph />} label={t('menu.howto')} onClick={() => onSelect('howto')} />
-          <MenuButton testId="menu-settings" icon={<GearGlyph />} label={t('menu.settings')} onClick={() => onSelect('settings')} />
+          <MenuButton testId="menu-howto" icon={<BookGlyph />} label={t('menu.howto')} onClick={() => navigate(ROUTES.howto)} />
+          <MenuButton testId="menu-settings" icon={<GearGlyph />} label={t('menu.settings')} onClick={() => navigate(ROUTES.settings)} />
           <p className="mt-1 text-center text-[11px] text-slate-400/80">{t('menu.footer')}</p>
         </nav>
       </div>

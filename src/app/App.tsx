@@ -1,52 +1,64 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createInitialState } from '@/game/engine';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { BattleScreen } from '@/features/battle/BattleScreen';
 import { HowToPlay } from '@/features/menu/HowToPlay';
-import { MainMenu, type MenuTarget } from '@/features/menu/MainMenu';
+import { MainMenu } from '@/features/menu/MainMenu';
 import { SettingsScreen } from '@/features/menu/SettingsScreen';
 import { SessionProvider } from '@/hooks/useSession';
 import { t } from '@/i18n';
-import { toSave, writeSave } from '@/storage/save';
+import { music } from '@/services/music';
 import { bootSession, startAutosave } from './autosave';
+import { NoticeContext } from './notice';
+import { ROUTES } from './routes';
 
-/** Which screen is showing. */
-type Screen = 'menu' | MenuTarget;
+/**
+ * Keeps one soundtrack running for the whole app. It sits above the router, so changing screens
+ * never restarts the music. The first press anywhere unlocks browser audio.
+ */
+function MusicHost() {
+  useEffect(() => {
+    music.setTrack('music_night');
+    const unlock = (): void => music.unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+  return null;
+}
 
-/** App shell: boots the session once, wires autosave, routes between menu screens and the game, shows save problems readably. */
+/** App shell: boots the session once, wires autosave and routing, and shows save problems readably. */
 export function App() {
   const boot = useMemo(() => bootSession(), []);
   const [notice, setNotice] = useState<string | null>(boot.load.status === 'corrupt' ? boot.load.message : null);
-  const [screen, setScreen] = useState<Screen>('menu');
 
   useEffect(() => startAutosave(boot.session, () => setNotice(t('save.unavailable'))), [boot.session]);
 
-  /** Leave the game for the menu, saving first so nothing is lost. */
-  const toMenu = () => {
-    if (!writeSave(toSave(boot.session.getState(), Date.now()))) setNotice(t('save.unavailable'));
-    setScreen('menu');
-  };
-  /** Erase progress: fresh run, saved at once. */
-  const erase = () => {
-    boot.session.reset(createInitialState());
-    if (!writeSave(toSave(boot.session.getState(), Date.now()))) setNotice(t('save.unavailable'));
-    setScreen('menu');
-  };
-
   return (
     <SessionProvider session={boot.session}>
-      {screen === 'menu' && <MainMenu onSelect={setScreen} />}
-      {screen === 'howto' && <HowToPlay onBack={() => setScreen('menu')} />}
-      {screen === 'settings' && <SettingsScreen onBack={() => setScreen('menu')} onErase={erase} />}
-      {screen === 'play' && <BattleScreen onMenu={toMenu} />}
-      {notice && (
-        <div role="alert" className="fixed inset-x-3 top-16 z-50 mx-auto max-w-[456px] rounded-xl border border-rose-300/40 bg-rose-950/90 p-3 text-sm text-rose-100">
-          <div className="font-semibold">{t('save.corrupt')}</div>
-          <p className="mt-1 text-rose-200/90">{notice}</p>
-          <button type="button" className="mt-2 rounded-lg bg-white/10 px-3 py-1 text-xs" onClick={() => setNotice(null)}>
-            {t('save.dismiss')}
-          </button>
-        </div>
-      )}
+      <NoticeContext.Provider value={setNotice}>
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+          <MusicHost />
+          <Routes>
+            <Route path={ROUTES.menu} element={<MainMenu />} />
+            <Route path={ROUTES.howto} element={<HowToPlay />} />
+            <Route path={ROUTES.settings} element={<SettingsScreen />} />
+            <Route path={ROUTES.play} element={<BattleScreen />} />
+            <Route path="*" element={<Navigate to={ROUTES.menu} replace />} />
+          </Routes>
+        </BrowserRouter>
+        {notice && (
+          <div role="alert" className="fixed inset-x-3 top-16 z-50 mx-auto max-w-[456px] rounded-xl border border-rose-300/40 bg-rose-950/90 p-3 text-sm text-rose-100">
+            <div className="font-semibold">{t('save.corrupt')}</div>
+            <p className="mt-1 text-rose-200/90">{notice}</p>
+            <button type="button" className="mt-2 rounded-lg bg-white/10 px-3 py-1 text-xs" onClick={() => setNotice(null)}>
+              {t('save.dismiss')}
+            </button>
+          </div>
+        )}
+      </NoticeContext.Provider>
     </SessionProvider>
   );
 }

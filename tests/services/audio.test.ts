@@ -1,33 +1,32 @@
 import type Phaser from 'phaser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioDirector, shotSound } from '@/services/audio';
 import { updateAudioSettings } from '@/services/audioSettings';
+import { music } from '@/services/music';
 
 /** Minimal sound manager that records what the director asks for. */
 function fakeSound() {
   const played: { key: string; volume?: number }[] = [];
-  const loops: { key: string; volume: number }[] = [];
   const sound = {
     play: (key: string, cfg?: { volume?: number }) => {
       played.push({ key, volume: cfg?.volume });
       return true;
     },
-    add: (key: string) => {
-      const s = { volume: 0, play: () => true, destroy: () => undefined };
-      loops.push({ key, get volume() { return s.volume; } });
-      return s;
-    },
   };
-  return { sound: sound as unknown as Phaser.Sound.BaseSoundManager, played, loops };
+  return { sound: sound as unknown as Phaser.Sound.BaseSoundManager, played };
 }
 
 describe('AudioDirector', () => {
   let director: AudioDirector | undefined;
+  let setTrack: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    setTrack = vi.spyOn(music, 'setTrack').mockImplementation(() => undefined);
+  });
   afterEach(() => {
     director?.destroy();
     director = undefined;
     updateAudioSettings({ muted: false });
-    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('maps watchman shots to sounds', () => {
@@ -57,27 +56,21 @@ describe('AudioDirector', () => {
     expect(f.played.filter((p) => p.key === 'shot_lamp')).toHaveLength(2);
   });
 
-  it('is silent while muted and fades the music out', () => {
-    vi.useFakeTimers();
+  it('is silent while muted', () => {
     const f = fakeSound();
     director = new AudioDirector(f.sound, () => 0);
-    vi.advanceTimersByTime(2000);
-    const night = f.loops.find((l) => l.key === 'music_night');
-    expect(night?.volume).toBeGreaterThan(0.5);
     updateAudioSettings({ muted: true });
     director.handle({ type: 'upgradeBought', id: 'flame', level: 1 });
     expect(f.played).toHaveLength(0);
-    vi.advanceTimersByTime(2000);
-    expect(night?.volume).toBe(0);
   });
 
-  it('crossfades to the boss track on a boss wave', () => {
-    vi.useFakeTimers();
+  it('asks the shared player for the night track at start and the boss track on a boss wave', () => {
     const f = fakeSound();
     director = new AudioDirector(f.sound, () => 0);
+    expect(setTrack).toHaveBeenLastCalledWith('music_night');
     director.handle({ type: 'waveStarted', wave: 10, boss: true });
-    vi.advanceTimersByTime(2000);
-    expect(f.loops.find((l) => l.key === 'music_boss')?.volume).toBeGreaterThan(0.5);
-    expect(f.loops.find((l) => l.key === 'music_night')?.volume).toBe(0);
+    expect(setTrack).toHaveBeenLastCalledWith('music_boss');
+    director.handle({ type: 'waveCleared', wave: 10, bonus: 5 });
+    expect(setTrack).toHaveBeenLastCalledWith('music_night');
   });
 });

@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { ROUTES } from '@/app/routes';
 import { t } from '@/i18n';
-import { playClick, useMenuMusic } from '@/services/menuAudio';
+import { playClick } from '@/services/menuAudio';
 import { MenuBackground } from './MenuBackground';
 
 /** Shared frame for the menu sub-screens: the night backdrop, a back button and a scrolling card column. */
-export function MenuScreen({ title, onBack, children, testId }: { title: ReactNode; onBack: () => void; children: ReactNode; testId: string }) {
-  useMenuMusic(true);
+export function MenuScreen({ title, children, testId }: { title: ReactNode; children: ReactNode; testId: string }) {
+  const navigate = useNavigate();
   return (
     <main className="relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#05040a] select-none" data-testid={testId}>
       <MenuBackground />
@@ -18,7 +20,7 @@ export function MenuScreen({ title, onBack, children, testId }: { title: ReactNo
             aria-label={t('menu.back')}
             onClick={() => {
               playClick();
-              onBack();
+              navigate(ROUTES.menu);
             }}
             className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-slate-100 backdrop-blur-sm active:scale-90"
           >

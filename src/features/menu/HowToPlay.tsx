@@ -21,9 +21,9 @@ const Arrow = () => (
 );
 
 /** Illustrated, text-light instructions. */
-export function HowToPlay({ onBack }: { onBack: () => void }) {
+export function HowToPlay() {
   return (
-    <MenuScreen title={t('menu.howto')} onBack={onBack} testId="howto">
+    <MenuScreen title={t('menu.howto')} testId="howto">
       <Step n={1} text="howto.defend" icons={<><EnemyIcon kind="shambler" size={32} /><EnemyIcon kind="skitter" size={32} /><Arrow /><TowerIcon size={34} /></>} />
       <Step n={2} text="howto.coins" icons={<><CoinIcon size={30} /><Arrow /><UpgradeIcon id="flame" size={32} /><UpgradeIcon id="tempo" size={32} /><UpgradeIcon id="ironwork" size={32} /></>} />
       <Step n={3} text="howto.hire" icons={<><WatchmanIcon kind="lamplighter" size={30} /><WatchmanIcon kind="bellringer" size={30} /><WatchmanIcon kind="mothHunter" size={30} /><WatchmanIcon kind="tinker" size={30} /><WatchmanIcon kind="chandler" size={30} /></>} />

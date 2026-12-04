@@ -50,3 +50,21 @@ test('settings: erasing progress asks first, then starts a new night', async ({ 
   await startGame(page);
   await expect(page.getByTestId('wave')).toHaveText('1');
 });
+
+test('routing: each screen has its own URL, back works, deep links load, unknown paths go home', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('menu-howto').click();
+  await expect(page).toHaveURL(/\/how-to-play$/);
+  await page.goBack();
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await page.getByTestId('menu-settings').click();
+  await expect(page).toHaveURL(/\/settings$/);
+
+  await page.goto('/how-to-play');
+  await expect(page.getByTestId('howto')).toBeVisible();
+  await page.goto('/play');
+  await expect(page.locator('[data-testid="battlefield"] canvas')).toHaveCount(1);
+  await page.goto('/no-such-page');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+});
