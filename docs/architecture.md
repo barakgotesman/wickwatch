@@ -14,6 +14,8 @@ storage (autosave)     ─┘        │              └─ reads state, listen
 - React reads through `useSessionSelector` (`useSyncExternalStore`) and sends commands via `session.dispatch`.
 - `storage/save.ts` is the only code that touches `localStorage`. v2 saves wave, coins, kills, upgrade levels, hired watchmen with stars and equipped skills (v1 saves migrate); in-flight enemies are not saved, the wave restarts. Corrupt saves are copied to `wickwatch.save.corrupt` and reported, never wiped.
 - Audio: `scripts/make_audio.py` synthesises every clip with numpy and encodes with ffmpeg into `public/audio/` (effects as mp3, music as seamless ogg+mp3 loops); the output is committed, so the game does not need Python to run. `services/audio.ts` (`AudioDirector`) listens to engine events through the scene, plays effects with throttling and slight pitch variation, and crossfades night and boss music. Preferences (mute, volumes) live in `storage/settings.ts` under their own key and are shared with React via `services/audioSettings.ts`. Browsers keep audio locked until the first tap; Phaser starts it then.
+- Tasks: `data/tasks.ts` lists goals; `engine/tasks.ts` computes progress purely from state (kills per Hollow kind, skill uses, best wave, ranks, upgrade levels) and `claimTask` pays the coin reward once. Claimed ids and counters live in save v3 (v2 saves migrate with empty counters). The UI (`features/tasks`) only reads state and dispatches `claimTask`.
+- UI is icon-led: all icons are inline SVG in `components/icons.tsx` (no image assets); names are kept as `aria-label`s and tooltips for accessibility.
 
 ## Engine layout
 
