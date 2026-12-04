@@ -66,8 +66,27 @@ function migrate(raw: unknown): unknown {
   }
 }
 
+/** Storage that always throws; stands in when the browser blocks localStorage (sandboxed frames, some privacy modes). */
+const blockedStorage: Pick<Storage, 'getItem' | 'setItem'> = {
+  getItem: () => {
+    throw new Error('storage blocked');
+  },
+  setItem: () => {
+    throw new Error('storage blocked');
+  },
+};
+
+/** localStorage if the browser allows touching it, otherwise a stub that throws on use. */
+function defaultStorage(): Pick<Storage, 'getItem' | 'setItem'> {
+  try {
+    return localStorage;
+  } catch {
+    return blockedStorage;
+  }
+}
+
 /** Read and validate the save. Never throws; never deletes a bad save. */
-export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): LoadResult {
+export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'> = defaultStorage()): LoadResult {
   let text: string | null;
   try {
     text = storage.getItem(SAVE_KEY);
@@ -131,7 +150,7 @@ export function fromSave(save: Save, seed?: number): GameState {
 }
 
 /** Write the save. Returns false when storage refuses (quota, private mode). */
-export function writeSave(save: Save, storage: Pick<Storage, 'setItem'> = localStorage): boolean {
+export function writeSave(save: Save, storage: Pick<Storage, 'setItem'> = defaultStorage()): boolean {
   try {
     storage.setItem(SAVE_KEY, JSON.stringify(save));
     return true;
