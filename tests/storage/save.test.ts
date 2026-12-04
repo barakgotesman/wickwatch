@@ -48,4 +48,30 @@ describe('save', () => {
     const full = { setItem: () => { throw new Error('quota'); } };
     expect(writeSave(toSave(createInitialState(1), 1), full)).toBe(false);
   });
+  it('migrates a v1 save to v2 with the starting watchman and skill', () => {
+    const v1 = { version: 1, savedAt: 5, run: { wave: 4, coins: 10, kills: 3, upgrades: { flame: 1, tempo: 0, ironwork: 0 } } };
+    const r = loadSave(memory({ [SAVE_KEY]: JSON.stringify(v1) }));
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.save.version).toBe(2);
+    const state = fromSave(r.save, 1);
+    expect(state.wave).toBe(4);
+    expect(state.watchmen.map((w) => w.kind)).toEqual(['lamplighter']);
+    expect(state.equipped[0]).toBe('flareRain');
+  });
+  it('round-trips hired watchmen and equipped skills', () => {
+    const base = createInitialState(1);
+    const state = { ...base, wave: 6, watchmen: [...base.watchmen, { id: 2, kind: 'tinker' as const, stars: 3, cooldown: 0, shots: 0 }], equipped: ['stillfrost' as const, null, 'powderKeg' as const] };
+    const store = memory();
+    writeSave(toSave(state, 1), store);
+    const r = loadSave(store);
+    if (r.status !== 'ok') throw new Error('expected ok');
+    const back = fromSave(r.save, 1);
+    expect(back.watchmen.map((w) => [w.kind, w.stars])).toEqual([['lamplighter', 1], ['tinker', 3]]);
+    expect(back.equipped).toEqual(state.equipped);
+  });
+  it('rejects an unknown watchman kind', () => {
+    const bad = { version: 2, savedAt: 1, run: { wave: 1, coins: 0, kills: 0, upgrades: { flame: 0, tempo: 0, ironwork: 0 }, watchmen: [{ kind: 'dragon', stars: 1 }], equipped: [null, null, null] } };
+    expect(loadSave(memory({ [SAVE_KEY]: JSON.stringify(bad) })).status).toBe('corrupt');
+  });
 });

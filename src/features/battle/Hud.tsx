@@ -1,6 +1,6 @@
 import { useSessionSelector } from '@/hooks/useSession';
 import { ProgressBar } from '@/components/ProgressBar';
-import { towerMaxHp } from '@/game/engine';
+import { isBossWave, towerMaxHp } from '@/game/engine';
 import { t } from '@/i18n';
 
 /** Top bar: coins, wave number, tower health. Re-renders only when a shown value changes. */
@@ -15,7 +15,7 @@ export function Hud() {
         <div className="text-lg font-bold leading-none text-amber-300" data-testid="coins">{coins}</div>
       </div>
       <div className="rounded-xl bg-black/45 px-3 py-1.5 text-center backdrop-blur-sm">
-        <div className="text-sm font-semibold text-slate-100" data-testid="wave">{t('hud.wave', { wave })}</div>
+        <div className="text-sm font-semibold text-slate-100" data-testid="wave">{t(isBossWave(wave) ? 'hud.boss' : 'hud.wave', { wave })}</div>
       </div>
       <div className="w-24 rounded-xl bg-black/45 px-3 py-1.5 backdrop-blur-sm">
         <div className="mb-1 text-[10px] uppercase tracking-wider text-rose-200/70">{t('hud.tower')}</div>

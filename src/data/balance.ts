@@ -33,6 +33,9 @@ export const WAVES = {
   intervalShrinkPerWave: 0.02,
   hpGrowth: 1.14,
   bonusCoinsPerWave: 4,
+  /** Each wave adds this fraction to coin rewards per kill. */
+  coinGrowthPerWave: 0.08,
+  bossEvery: 10,
 } as const;
 
 export const START = {

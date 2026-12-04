@@ -22,7 +22,7 @@ export function startAutosave(session: GameSession, onFailure: SaveFailureListen
     if (!writeSave(toSave(session.getState(), Date.now()))) onFailure();
   };
   const off = session.subscribeEvents((e) => {
-    if (e.type === 'waveCleared' || e.type === 'upgradeBought') save();
+    if (e.type === 'waveCleared' || e.type === 'upgradeBought' || e.type === 'watchmanHired' || e.type === 'watchmanStarred') save();
   });
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') save();

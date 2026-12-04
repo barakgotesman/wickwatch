@@ -2,21 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, createInitialState, enemyHpForWave, shotDamage, spawnInterval, step, towerMaxHp, upgradeCost, waveSize } from '@/game/engine';
 import { nextRandom } from '@/game/engine/rng';
 import { FIELD, TICK } from '@/data/balance';
-import type { Enemy, GameState } from '@/types/game';
-
-/** Run the engine for `seconds` of simulated time, collecting events. */
-function run(state: GameState, seconds: number) {
-  let s = state;
-  const events: ReturnType<typeof step>['events'][number][] = [];
-  for (let i = 0; i < Math.round(seconds / TICK); i++) {
-    const r = step(s, TICK);
-    s = r.state;
-    events.push(...r.events);
-  }
-  return { state: s, events };
-}
-
-const enemy = (id: number, x: number, y: number, hp = 10): Enemy => ({ id, kind: 'shambler', x, y, hp, maxHp: hp, attackCd: 0 });
+import type { GameState } from '@/types/game';
+import { enemy, run, watchman } from './helpers';
 
 describe('rng', () => {
   it('is deterministic and in [0,1)', () => {
@@ -45,24 +32,24 @@ describe('determinism', () => {
 
 describe('combat', () => {
   it('shoots the nearest enemy to the tower', () => {
-    const s: GameState = { ...createInitialState(1), toSpawn: 0, enemies: [enemy(10, 180, 100), enemy(11, 180, 400)], watchmen: [{ id: 1, kind: 'lamplighter', cooldown: 0 }] };
+    const s: GameState = { ...createInitialState(1), queue: [], enemies: [enemy(10, 180, 100), enemy(11, 180, 400)], watchmen: [watchman('lamplighter')] };
     const { events } = step(s, TICK);
     const hit = events.find((e) => e.type === 'enemyHit');
     expect(hit && hit.type === 'enemyHit' ? hit.enemyId : -1).toBe(11);
   });
   it('ignores enemies still above the screen', () => {
-    const s: GameState = { ...createInitialState(1), toSpawn: 0, enemies: [enemy(10, 180, -10)], watchmen: [{ id: 1, kind: 'lamplighter', cooldown: 0 }] };
+    const s: GameState = { ...createInitialState(1), queue: [], enemies: [enemy(10, 180, -10)], watchmen: [watchman('lamplighter')] };
     expect(step(s, TICK).events.some((e) => e.type === 'enemyHit')).toBe(false);
   });
   it('kills award coins and a death event', () => {
-    const s: GameState = { ...createInitialState(1), toSpawn: 0, enemies: [enemy(10, 180, 300, 1)], watchmen: [{ id: 1, kind: 'lamplighter', cooldown: 0 }] };
+    const s: GameState = { ...createInitialState(1), queue: [], enemies: [enemy(10, 180, 300, 1)], watchmen: [watchman('lamplighter')] };
     const r = step(s, TICK);
     expect(r.events.some((e) => e.type === 'enemyDied')).toBe(true);
     expect(r.state.coins).toBeGreaterThan(s.coins);
     expect(r.state.kills).toBe(1);
   });
   it('enemies stop at the contact line and hurt the tower', () => {
-    const s: GameState = { ...createInitialState(1), toSpawn: 0, watchmen: [], enemies: [enemy(10, 180, FIELD.contactY, 50)] };
+    const s: GameState = { ...createInitialState(1), queue: [], watchmen: [], enemies: [enemy(10, 180, FIELD.contactY, 50)] };
     const r = step(s, TICK);
     expect(r.state.towerHp).toBeLessThan(s.towerHp);
     expect(r.events.some((e) => e.type === 'towerHit')).toBe(true);

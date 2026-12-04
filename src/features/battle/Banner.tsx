@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSession } from '@/hooks/useSession';
-import { t } from '@/i18n';
+import { t, type StringKey } from '@/i18n';
 
 /** Short centre-screen message for wave cleared / tower fell. Driven by engine events. */
 export function Banner() {
@@ -16,6 +16,9 @@ export function Banner() {
     const off = session.subscribeEvents((e) => {
       if (e.type === 'waveCleared') show(t('banner.cleared', { wave: e.wave }));
       if (e.type === 'towerFell') show(t('banner.fell'));
+      if (e.type === 'waveStarted' && e.boss) show(t('banner.boss'));
+      if (e.type === 'bossPhase') show(t(e.phase === 2 ? 'banner.phase2' : 'banner.phase3'));
+      if (e.type === 'skillUnlocked') show(t('banner.skill', { name: t(`skill.${e.id}` as StringKey) }));
     });
     return () => {
       off();

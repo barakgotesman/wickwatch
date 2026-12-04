@@ -21,6 +21,6 @@ CHROMIUM_PATH=/path/to/chromium npm run test:e2e   # CHROMIUM_PATH optional
 | 2 Engine (Lamplighter, Shambler, waves, coins) | done |
 | 3 Rendering and juice | done (hit flash, beams, coin fly-to-counter, shake, reduced-motion aware) |
 | 4 Upgrades and save/load | done (Flame, Tempo, Ironwork; versioned Zod save, corrupt-save message) |
-| 5 All watchmen, Hollow, skills, boss | next |
+| 5 All watchmen, Hollow, skills, boss | done (5 watchmen with 3-star specials, 7 Hollow incl. The Long Night, 6 skills, save v2) |
 | 6 Offline earnings, Relight, daily tasks | todo |
 | 7 Districts, audio, balance, Hebrew/RTL | todo |

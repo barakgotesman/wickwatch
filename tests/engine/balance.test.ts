@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { simulate } from '../../scripts/balance';
 
 describe('balance (greedy player)', () => {
-  const rows = simulate(15, 3600);
+  const rows = simulate(30, 5400);
   it('clears the first ten waves without stalling', () => {
     expect(rows.length).toBeGreaterThanOrEqual(10);
   });
