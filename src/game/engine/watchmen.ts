@@ -1,7 +1,7 @@
 import { FIELD } from '@/data/balance';
 import { BOSS, ENEMIES, SNUFFER } from '@/data/enemies';
 import { SKILL_FX } from '@/data/skills';
-import { SPECIAL, WATCHMEN } from '@/data/watchmen';
+import { MUZZLE_HEIGHT, SPECIAL, WATCHMEN } from '@/data/watchmen';
 import { UPGRADES } from '@/data/upgrades';
 import type { Enemy, WatchmanKind } from '@/types/game';
 import { hit, ignite, targetable, towerDistSq, type Draft } from './draft';
@@ -53,7 +53,8 @@ function act(d: Draft, w: Mut): boolean {
 }
 
 function muzzle(kind: WatchmanKind): { x: number; y: number } {
-  return { x: FIELD.towerX + WATCHMEN[kind].slotX, y: FIELD.towerY - 36 };
+  const slot = WATCHMEN[kind].slot;
+  return { x: FIELD.towerX + slot.x, y: FIELD.towerY + slot.y - MUZZLE_HEIGHT };
 }
 
 function inRange(d: Draft, kind: WatchmanKind): Draft['enemies'] {
@@ -74,7 +75,7 @@ function lamplighter(d: Draft, w: Mut): boolean {
   }
   if (!target) return false;
   const m = muzzle(w.kind);
-  hit(d, target, shotDamage(w.kind, d.upgrades), m.x, m.y);
+  hit(d, target, shotDamage(w.kind, d.upgrades), m.x, m.y, w.kind);
   w.shots += 1;
   if (w.stars >= 3 && w.shots % SPECIAL.lamplighter.igniteEvery === 0) ignite(d, target, SPECIAL.lamplighter.burnSeconds, SPECIAL.lamplighter.burnDps);
   return true;
@@ -88,7 +89,7 @@ function bellringer(d: Draft, w: Mut): boolean {
   const m = muzzle(w.kind);
   d.events.push({ type: 'shockwave', x: FIELD.towerX, y: FIELD.towerY, radius: r });
   for (const e of near) {
-    hit(d, e, shotDamage(w.kind, d.upgrades), m.x, m.y);
+    hit(d, e, shotDamage(w.kind, d.upgrades), m.x, m.y, w.kind);
     const resist = ENEMIES[e.kind].boss ? BOSS.pushResist : 1;
     e.y = Math.max(0, e.y - SPECIAL.bellringer.push * resist);
     if (w.stars >= 3) e.stunUntil = Math.max(e.stunUntil, d.time + SPECIAL.bellringer.stunSeconds);
@@ -103,7 +104,7 @@ function mothHunter(d: Draft, w: Mut): boolean {
   if (!target) return false;
   const m = muzzle(w.kind);
   const damage = shotDamage(w.kind, d.upgrades);
-  hit(d, target, damage, m.x, m.y);
+  hit(d, target, damage, m.x, m.y, w.kind);
   if (w.stars >= 3) {
     // Enemies further along the line from the muzzle through the target.
     const dx = target.x - m.x;
@@ -119,7 +120,7 @@ function mothHunter(d: Draft, w: Mut): boolean {
       .filter((c) => c.along > len && c.across <= SPECIAL.mothHunter.lineWidth)
       .sort((a, b) => a.along - b.along)
       .slice(0, SPECIAL.mothHunter.pierce);
-    for (const c of behind) hit(d, c.e, damage, m.x, m.y);
+    for (const c of behind) hit(d, c.e, damage, m.x, m.y, w.kind);
   }
   return true;
 }
@@ -141,7 +142,7 @@ function tinker(d: Draft, w: Mut): boolean {
   const m = muzzle(w.kind);
   const damage = shotDamage(w.kind, d.upgrades);
   for (const e of pool) {
-    if ((e.x - target.x) ** 2 + (e.y - target.y) ** 2 <= splash * splash) hit(d, e, damage, m.x, m.y);
+    if ((e.x - target.x) ** 2 + (e.y - target.y) ** 2 <= splash * splash) hit(d, e, damage, m.x, m.y, w.kind);
   }
   if (w.stars >= 3 && !ENEMIES[target.kind].flying) {
     const size = SPECIAL.tinker.puddleSize;

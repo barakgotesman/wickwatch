@@ -53,8 +53,8 @@ describe('watchmen', () => {
     expect(h && h.type === 'enemyHit' ? h.enemyId : 0).toBe(11);
   });
   it('Moth Hunter pierces up to two enemies behind at 3 stars', () => {
-    // Points on the line from the Moth Hunter's muzzle (214, 512) through the target (180, 400).
-    const behind = [enemy(11, 157, 319, 999), enemy(12, 129, 222, 999), enemy(13, 102, 126, 999)];
+    // Points on the line from the Moth Hunter's muzzle (197, 462) through the target (180, 400).
+    const behind = [enemy(11, 157, 317, 999), enemy(12, 131, 221, 999), enemy(13, 105, 125, 999)];
     const s = (stars: number) => arena({ watchmen: [watchman('mothHunter', stars)], enemies: [enemy(10, 180, 400, 2000), ...behind] });
     expect(hits(step(s(3), TICK).events)).toHaveLength(1 + SPECIAL.mothHunter.pierce);
     expect(hits(step(s(1), TICK).events)).toHaveLength(1);

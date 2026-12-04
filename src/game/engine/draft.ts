@@ -1,5 +1,5 @@
 import { FIELD } from '@/data/balance';
-import type { Bomb, Enemy, GameEvent, GameState, Grave, Watchman, Zone } from '@/types/game';
+import type { Bomb, Enemy, GameEvent, GameState, Grave, Watchman, WatchmanKind, Zone } from '@/types/game';
 import { nextRandom } from './rng';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -58,10 +58,10 @@ export function towerDistSq(x: number, y: number): number {
   return dx * dx + dy * dy;
 }
 
-/** Apply damage and emit a hit event. Death is resolved later in the step. */
-export function hit(d: Draft, e: Mutable<Enemy>, damage: number, fromX: number, fromY: number): void {
+/** Apply damage and emit a hit event (with the soldier who fired it, if any). Death is resolved later in the step. */
+export function hit(d: Draft, e: Mutable<Enemy>, damage: number, fromX: number, fromY: number, source?: WatchmanKind): void {
   e.hp -= damage;
-  d.events.push({ type: 'enemyHit', enemyId: e.id, x: e.x, y: e.y, damage, fromX, fromY });
+  d.events.push({ type: 'enemyHit', enemyId: e.id, x: e.x, y: e.y, damage, fromX, fromY, source });
 }
 
 /** Set an enemy burning; a stronger or longer burn wins. */

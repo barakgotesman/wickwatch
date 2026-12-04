@@ -200,13 +200,13 @@ export class UpgradeVisuals {
         this.details.set(w.id, d);
         if (this.primed) this.pop(sprite.x, sprite.y, ROLE_TINT[w.kind]); // fresh hire
       }
-      d.pips.setPosition(sprite.x, sprite.y - 24 * sprite.scaleY).setText('★'.repeat(w.stars));
+      d.pips.setPosition(sprite.x, sprite.y - sprite.displayHeight - 6).setText('★'.repeat(w.stars));
       if (d.stars === w.stars) continue;
       const rose = this.primed && w.stars > d.stars;
       d.stars = w.stars;
-      if (w.stars >= 2 && !d.plume) d.plume = this.scene.add.image(sprite.x, sprite.y - 14, 'plume').setTint(ROLE_TINT[w.kind]).setDepth(11).setOrigin(0.5, 1).setScale(1.3);
+      if (w.stars >= 2 && !d.plume) d.plume = this.scene.add.image(sprite.x, sprite.y - sprite.displayHeight + 6, 'plume').setTint(ROLE_TINT[w.kind]).setDepth(11).setOrigin(0.5, 1).setScale(1.3);
       if (w.stars >= 3 && !d.aura) {
-        d.aura = this.scene.add.image(sprite.x, sprite.y, 'softGlow').setTint(ROLE_TINT[w.kind]).setBlendMode(Phaser.BlendModes.ADD).setDepth(3.5).setScale(1.6).setAlpha(0.6);
+        d.aura = this.scene.add.image(sprite.x, sprite.y - sprite.displayHeight / 2, 'softGlow').setTint(ROLE_TINT[w.kind]).setBlendMode(Phaser.BlendModes.ADD).setDepth(3.5).setScale(1.6).setAlpha(0.6);
         this.scene.tweens.add({ targets: d.aura, alpha: { from: 0.35, to: 0.8 }, scale: { from: 1.4, to: 1.9 }, duration: 1100, yoyo: true, repeat: -1, ease: 'sine.inout' });
       }
       if (rose) this.pop(sprite.x, sprite.y - 6, ROLE_TINT[w.kind]);

@@ -101,7 +101,7 @@ export interface GameState {
 /** Things that happened during a step; rendering turns them into effects. */
 export type GameEvent =
   | { readonly type: 'enemySpawned'; readonly enemyId: number; readonly kind: EnemyKind; readonly x: number }
-  | { readonly type: 'enemyHit'; readonly enemyId: number; readonly x: number; readonly y: number; readonly damage: number; readonly fromX: number; readonly fromY: number }
+  | { readonly type: 'enemyHit'; readonly enemyId: number; readonly x: number; readonly y: number; readonly damage: number; readonly fromX: number; readonly fromY: number; readonly source?: WatchmanKind }
   | { readonly type: 'enemyDied'; readonly enemyId: number; readonly kind: EnemyKind; readonly x: number; readonly y: number; readonly coins: number }
   | { readonly type: 'enemyRevived'; readonly enemyId: number; readonly x: number; readonly y: number }
   | { readonly type: 'towerHit'; readonly damage: number }
