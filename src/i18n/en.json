@@ -1,0 +1,19 @@
+{
+  "app.title": "Wickwatch",
+  "hud.wave": "Wave {wave}",
+  "hud.coins": "Coins",
+  "hud.tower": "Wick",
+  "banner.cleared": "Wave {wave} held",
+  "banner.fell": "The wick guttered. Trying the wave again.",
+  "upgrade.flame": "Flame",
+  "upgrade.flame.desc": "More damage per shot",
+  "upgrade.tempo": "Tempo",
+  "upgrade.tempo.desc": "Faster shots",
+  "upgrade.ironwork": "Ironwork",
+  "upgrade.ironwork.desc": "Sturdier tower",
+  "upgrade.next": "Next: {name}",
+  "upgrade.level": "Lv {level}",
+  "save.corrupt": "Save problem",
+  "save.dismiss": "Dismiss",
+  "save.unavailable": "Progress could not be saved in this browser."
+}

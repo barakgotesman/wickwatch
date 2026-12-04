@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+
+test('first run: canvas renders, first coins arrive, first upgrade persists across reload', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+
+  await page.goto('/');
+  await expect(page.locator('[data-testid="battlefield"] canvas')).toHaveCount(1);
+
+  // Hook: first kill within 5s means coins appear almost at once.
+  const coins = page.getByTestId('coins');
+  await expect.poll(async () => Number(await coins.textContent()), { timeout: 8000 }).toBeGreaterThan(0);
+
+  // Hook: first upgrade within 20s. The Flame button enables when affordable.
+  const flame = page.getByTestId('upgrade-flame');
+  await expect(flame).toBeEnabled({ timeout: 20_000 });
+  await flame.click();
+  await expect(flame).toContainText('Lv 1');
+
+  await page.reload();
+  await expect(page.getByTestId('upgrade-flame')).toContainText('Lv 1');
+  await expect(page.locator('[data-testid="battlefield"] canvas')).toHaveCount(1);
+
+  expect(errors).toEqual([]);
+});
+
+test('a corrupt save shows a readable message and is not wiped', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('wickwatch.save', '{broken'));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('could not be read');
+  expect(await page.evaluate(() => localStorage.getItem('wickwatch.save.corrupt'))).toBe('{broken');
+});
