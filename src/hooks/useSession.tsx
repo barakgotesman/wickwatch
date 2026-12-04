@@ -25,3 +25,9 @@ export function useSessionSelector<T>(selector: (state: GameState) => T): T {
   const getSnapshot = () => selector(session.getState());
   return useSyncExternalStore(session.subscribe, getSnapshot, getSnapshot);
 }
+
+/** The whole state, for panels that need many fields. Updates at the session's throttled rate (about 10/s). */
+export function useSessionState(): GameState {
+  const session = useSession();
+  return useSyncExternalStore(session.subscribe, session.getState, session.getState);
+}
