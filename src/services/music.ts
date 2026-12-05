@@ -41,6 +41,11 @@ export class MusicPlayer {
     this.applyVolume();
   }
 
+  /** True once the browser lets the audio context run (i.e. a real gesture has unlocked it). */
+  isRunning(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
   /** Fully stop and release everything (tests, hot reload). */
   dispose(): void {
     this.voices.forEach((v) => v.source.stop());

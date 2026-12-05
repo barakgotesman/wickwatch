@@ -14,18 +14,23 @@ import { ROUTES } from './routes';
 
 /**
  * Keeps one soundtrack running for the whole app. It sits above the router, so changing screens
- * never restarts the music. The first press anywhere unlocks browser audio.
+ * never restarts the music. The first real tap or key press anywhere unlocks browser audio (retried until it works).
  */
 function MusicHost() {
   useEffect(() => {
     music.setTrack('music_night');
-    const unlock = (): void => music.unlock();
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+    // Browsers only count some events as a gesture for audio (touch needs touchend/click, not
+    // pointerdown), so keep trying on each of them until the context is really running.
+    const events = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+    const unlock = (): void => {
+      music.unlock();
+      // resume() settles asynchronously: check a moment later before dropping the listeners.
+      window.setTimeout(() => {
+        if (music.isRunning()) events.forEach((e) => window.removeEventListener(e, unlock));
+      }, 300);
     };
+    events.forEach((e) => window.addEventListener(e, unlock));
+    return () => events.forEach((e) => window.removeEventListener(e, unlock));
   }, []);
   return null;
 }
