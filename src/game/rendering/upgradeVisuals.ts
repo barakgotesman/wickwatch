@@ -13,7 +13,7 @@ export function flameStyle(level: number): { width: number; tint: number; sparks
   };
 }
 
-const ROLE_TINT: Record<WatchmanKind, number> = { lamplighter: 0xffc766, bellringer: 0xd8b4fe, mothHunter: 0x8fd0ff, tinker: 0xff8a5c, chandler: 0x8ff0a4 };
+export const ROLE_TINT: Record<WatchmanKind, number> = { lamplighter: 0xffc766, bellringer: 0xd8b4fe, mothHunter: 0x8fd0ff, tinker: 0xff8a5c, chandler: 0x8ff0a4 };
 const LANTERN = { x: FIELD.towerX, y: FIELD.towerY - 72 } as const;
 
 interface Details {

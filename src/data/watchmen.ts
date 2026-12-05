@@ -35,3 +35,6 @@ export const SPECIAL = {
   tinker: { splash: 46, puddleSeconds: 4, puddleDps: 6, puddleSize: 50 },
   chandler: { heal: 4, shield: 30 },
 } as const;
+
+/** Roles that shoot single targets and so can be told what to aim at (the others work in an area). */
+export const FOCUSABLE: readonly WatchmanKind[] = ['lamplighter', 'mothHunter', 'tinker'];

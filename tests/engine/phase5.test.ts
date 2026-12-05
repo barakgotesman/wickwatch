@@ -210,3 +210,44 @@ describe('hiring', () => {
     expect(s.coins).toBe(99999 - WATCHMEN.lamplighter.starCosts[0] - WATCHMEN.lamplighter.starCosts[1]);
   });
 });
+
+describe('focus fire', () => {
+  const targetOf = (state: ReturnType<typeof arena>) => {
+    const h = hits(step(state, TICK).events)[0];
+    return h && h.type === 'enemyHit' ? h.enemyId : 0;
+  };
+  it('a focused watchman shoots the chosen enemy instead of the nearest', () => {
+    const base = arena({ watchmen: [watchman('lamplighter')], enemies: [enemy(10, 180, 500, 999), enemy(11, 100, 260, 999)] });
+    expect(targetOf(base)).toBe(10);
+    const focused = applyCommand(base, { type: 'focusWatchman', kind: 'lamplighter', enemyId: 11 }).state;
+    expect(targetOf(focused)).toBe(11);
+  });
+  it('the Moth Hunter and Tinker obey it too', () => {
+    const enemies = [enemy(10, 180, 450, 20), enemy(11, 100, 300, 90), enemy(12, 260, 400, 40)];
+    for (const kind of ['mothHunter', 'tinker'] as const) {
+      const base = arena({ watchmen: [watchman(kind)], enemies });
+      const focused = applyCommand(base, { type: 'focusWatchman', kind, enemyId: 12 }).state;
+      const ids = hits(step(focused, TICK).events).map((e) => (e.type === 'enemyHit' ? e.enemyId : 0));
+      expect(ids).toContain(12);
+    }
+  });
+  it('falls back to automatic targeting when the focus dies, and clears it', () => {
+    const base = arena({ watchmen: [watchman('lamplighter')], enemies: [enemy(10, 180, 500, 999), enemy(11, 100, 260, 1)] });
+    const focused = applyCommand(base, { type: 'focusWatchman', kind: 'lamplighter', enemyId: 11 }).state;
+    const afterKill = step(focused, TICK).state; // the first shot kills the focus
+    expect(afterKill.enemies.some((e) => e.id === 11)).toBe(false);
+    const next = step({ ...afterKill, watchmen: afterKill.watchmen.map((w) => ({ ...w, cooldown: 0 })) }, TICK);
+    expect(next.state.watchmen[0]?.focus).toBeUndefined();
+    expect(hits(next.events)[0]).toMatchObject({ enemyId: 10 });
+  });
+  it('ignores a focus target that is out of range until it walks in, and rejects bad orders', () => {
+    const far = enemy(11, 20, -300, 999);
+    const base = arena({ watchmen: [watchman('lamplighter')], enemies: [enemy(10, 180, 500, 999), far] });
+    const focused = applyCommand(base, { type: 'focusWatchman', kind: 'lamplighter', enemyId: 11 }).state;
+    expect(targetOf(focused)).toBe(10);
+    expect(applyCommand(base, { type: 'focusWatchman', kind: 'lamplighter', enemyId: 99 }).state).toBe(base); // unknown enemy
+    expect(applyCommand(base, { type: 'focusWatchman', kind: 'bellringer', enemyId: 10 }).state).toBe(base); // area role
+    const cleared = applyCommand(focused, { type: 'focusWatchman', kind: 'lamplighter', enemyId: null }).state;
+    expect(cleared.watchmen[0]?.focus).toBeUndefined();
+  });
+});

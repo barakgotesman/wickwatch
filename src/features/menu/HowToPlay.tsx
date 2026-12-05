@@ -81,6 +81,7 @@ export function HowToPlay() {
       <Step n={4} text="howto.skills" icons={<><SkillIcon id="flareRain" size={32} /><SkillIcon id="stillfrost" size={32} /><SkillIcon id="powderKeg" size={32} /><SkillIcon id="dawnbreak" size={32} /></>} />
       <Step n={5} text="howto.tasks" icons={<><ScrollIcon size={32} /><Arrow /><CoinIcon size={28} /><CoinIcon size={28} /></>} />
       <Step n={6} text="howto.boss" icons={<><MoonIcon size={30} /><MoonIcon size={30} /><SkullIcon size={32} /><Arrow /><SkillIcon id="dawnbreak" size={32} /></>} />
+      <Step n={7} text="howto.focus" icons={<><WatchmanIcon kind="mothHunter" size={30} /><Arrow /><EnemyIcon kind="bulwark" size={32} /></>} />
       <p className="px-1 text-center text-[12px] text-slate-400">{t('howto.tip')}</p>
       <h2 className="mt-2 flex items-center gap-2 px-1 text-lg font-extrabold text-amber-100" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }} data-testid="howto-enemies">
         <SkullIcon size={22} />{t('howto.enemies')}

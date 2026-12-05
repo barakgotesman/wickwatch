@@ -62,11 +62,25 @@ function inRange(d: Draft, kind: WatchmanKind): Draft['enemies'] {
   return d.enemies.filter((e) => targetable(e) && towerDistSq(e.x, e.y) <= rSq);
 }
 
+/**
+ * The enemy the player told this watchman to focus, if it can be shot right now. A dead or gone
+ * enemy clears the order; one that is merely out of range is kept but ignored until it walks in.
+ */
+function focused(d: Draft, w: Mut): Draft['enemies'][number] | undefined {
+  if (w.focus === undefined) return undefined;
+  const e = d.enemies.find((x) => x.id === w.focus);
+  if (!e || e.hp <= 0) {
+    delete w.focus;
+    return undefined;
+  }
+  return inRange(d, w.kind).includes(e) ? e : undefined;
+}
+
 /** Steady fire at the nearest target; every 10th shot ignites at 3 stars. */
 function lamplighter(d: Draft, w: Mut): boolean {
-  let target: Draft['enemies'][number] | undefined;
+  let target = focused(d, w);
   let best = Infinity;
-  for (const e of inRange(d, w.kind)) {
+  for (const e of target ? [] : inRange(d, w.kind)) {
     const dist = towerDistSq(e.x, e.y);
     if (dist < best) {
       best = dist;
@@ -99,8 +113,8 @@ function bellringer(d: Draft, w: Mut): boolean {
 
 /** Sniper: highest HP in range; pierces up to two enemies behind it at 3 stars. */
 function mothHunter(d: Draft, w: Mut): boolean {
-  let target: Draft['enemies'][number] | undefined;
-  for (const e of inRange(d, w.kind)) if (!target || e.hp > target.hp) target = e;
+  let target = focused(d, w);
+  if (!target) for (const e of inRange(d, w.kind)) if (!target || e.hp > target.hp) target = e;
   if (!target) return false;
   const m = muzzle(w.kind);
   const damage = shotDamage(w.kind, d.upgrades);
@@ -130,15 +144,19 @@ function tinker(d: Draft, w: Mut): boolean {
   const pool = inRange(d, w.kind);
   if (pool.length === 0) return false;
   const splash = SPECIAL.tinker.splash;
-  let target: Enemy = pool[0] as Enemy;
-  let bestCount = -1;
-  for (const e of pool) {
-    const count = pool.filter((o) => (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= splash * splash).length;
-    if (count > bestCount) {
-      bestCount = count;
-      target = e;
+  // A focused target is final; otherwise aim at the biggest cluster.
+  let target: Enemy | undefined = focused(d, w);
+  if (!target) {
+    let bestCount = -1;
+    for (const e of pool) {
+      const count = pool.filter((o) => (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= splash * splash).length;
+      if (count > bestCount) {
+        bestCount = count;
+        target = e;
+      }
     }
   }
+  if (!target) return false;
   const m = muzzle(w.kind);
   const damage = shotDamage(w.kind, d.upgrades);
   for (const e of pool) {

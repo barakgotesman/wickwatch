@@ -1,6 +1,6 @@
 import { SKILLS, SKILL_SLOTS } from '@/data/skills';
 import { UPGRADES } from '@/data/upgrades';
-import { WATCHMEN } from '@/data/watchmen';
+import { FOCUSABLE, WATCHMEN } from '@/data/watchmen';
 import type { Command, GameEvent, GameState } from '@/types/game';
 import { fromDraft, toDraft } from './draft';
 import { isUnlocked, triggerSkill } from './skills';
@@ -43,6 +43,20 @@ export function applyCommand(state: GameState, command: Command): StepResult {
       if (!triggerSkill(d, command.id, command.x, command.y)) return none;
       const events = d.events;
       return { state: fromDraft(d), events };
+    }
+    case 'focusWatchman': {
+      const w = state.watchmen.find((x) => x.kind === command.kind);
+      if (!w || !FOCUSABLE.includes(w.kind)) return none;
+      const target = command.enemyId === null ? undefined : state.enemies.find((e) => e.id === command.enemyId && e.hp > 0);
+      if (command.enemyId !== null && !target) return none; // gone already: keep the current focus
+      if (w.focus === target?.id) return none;
+      const watchmen = state.watchmen.map((x) => {
+        if (x.id !== w.id) return x;
+        const { focus: _old, ...rest } = x;
+        void _old;
+        return target ? { ...rest, focus: target.id } : rest;
+      });
+      return { state: { ...state, watchmen }, events: [] };
     }
     case 'claimTask': {
       const paid = claimTask(state, command.id);

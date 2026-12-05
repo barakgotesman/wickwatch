@@ -37,6 +37,8 @@ export interface Watchman {
   readonly cooldown: number;
   /** Shots fired so far (Lamplighter ignites every 10th at 3 stars). */
   readonly shots: number;
+  /** Enemy the player told this watchman to focus; ignored (and cleared) once it dies. Not saved. */
+  readonly focus?: number;
 }
 
 /** A damaging area on the ground (burning puddle, Ember Wall). Flyers ignore it. */
@@ -134,4 +136,6 @@ export type Command =
   | { readonly type: 'starWatchman'; readonly kind: WatchmanKind }
   | { readonly type: 'useSkill'; readonly id: SkillId; readonly x?: number; readonly y?: number }
   | { readonly type: 'claimTask'; readonly id: string }
+  /** Make a watchman shoot a chosen enemy (null goes back to automatic targeting). */
+  | { readonly type: 'focusWatchman'; readonly kind: WatchmanKind; readonly enemyId: number | null }
   | { readonly type: 'equipSkill'; readonly slot: number; readonly id: SkillId };

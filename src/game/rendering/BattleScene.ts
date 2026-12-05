@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ENEMIES } from '@/data/enemies';
 import { FIELD } from '@/data/balance';
 import { SKILL_FX } from '@/data/skills';
-import { WATCHMEN } from '@/data/watchmen';
+import { FOCUSABLE, WATCHMEN } from '@/data/watchmen';
 import { bossPhase } from '@/game/engine';
 import { towerMaxHp } from '@/game/engine/stats';
 import type { GameSession } from '@/game/session/session';
@@ -11,7 +11,7 @@ import { drawEnemyFrame, drawScenery, drawUpgradeArt, ENEMY_FRAMES } from './art
 import { ARMOR_TIERS, drawArmor, drawWatchmanBody, drawWeaponArm, UNIT_H, UNIT_K, UNIT_W, WEAPON_H, WEAPON_W } from './watchmenArt';
 import { WatchmanRig } from './watchmanRig';
 import { AudioDirector, preloadAudio } from '@/services/audio';
-import { UpgradeVisuals } from './upgradeVisuals';
+import { ROLE_TINT, UpgradeVisuals } from './upgradeVisuals';
 
 /** Scene key. */
 export const BATTLE_SCENE_KEY = 'battle';
@@ -43,6 +43,11 @@ export class BattleScene extends Phaser.Scene {
   private readonly sprites = new Map<number, Phaser.GameObjects.Sprite>();
   private readonly rigs = new Map<number, WatchmanRig>();
   private readonly rigByKind = new Map<WatchmanKind, WatchmanRig>();
+  /** Soldier the player has tapped and is about to give a target to (UI state only, not game state). */
+  private selected: WatchmanKind | null = null;
+  private selectFx: Phaser.GameObjects.GameObject[] = [];
+  /** One crosshair per watchman that has a focus order, following its enemy. */
+  private readonly reticles = new Map<number, Phaser.GameObjects.Image>();
   private lastLob = 0;
   private readonly hpBars = new Map<number, Phaser.GameObjects.Rectangle>();
   private readonly barPool: Phaser.GameObjects.Rectangle[] = [];
@@ -100,6 +105,8 @@ export class BattleScene extends Phaser.Scene {
     // Mood: a vignette closes in during the boss's darkness phase.
     this.vignette = this.cameras.main.filters.external.addVignette(0.5, 0.5, 0.95, 0.35);
 
+    // Tap a watchman, then tap an enemy to make them shoot it; the order itself is an engine command.
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onTap, this);
     this.audio = new AudioDirector(this.sound);
     this.unsubscribe = this.session.subscribeEvents((e) => {
       this.audio?.handle(e);
@@ -107,6 +114,7 @@ export class BattleScene extends Phaser.Scene {
     });
     // Unsubscribe when the scene is torn down so StrictMode remounts do not leak listeners.
     const teardown = (): void => {
+      this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onTap, this);
       this.unsubscribe?.();
       this.audio?.destroy();
       this.audio = undefined;
@@ -130,6 +138,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.syncWatchmen(state);
     this.aimWatchmen(state, now, delta);
+    this.syncReticles(state);
     this.visuals.update(state, this.watchmanSprites);
     this.syncZones(state, now);
     this.syncBombsAndGraves(state);
@@ -162,6 +171,13 @@ export class BattleScene extends Phaser.Scene {
       bake(`weapon-${kind}`, WEAPON_W * UNIT_K, WEAPON_H * UNIT_K, () => drawWeaponArm(g, kind));
     }
     for (let tier = 1; tier <= ARMOR_TIERS; tier++) bake(`armor-${tier}`, UNIT_W * UNIT_K, UNIT_H * UNIT_K, () => drawArmor(g, tier));
+    bake('reticle', 36, 36, () => {
+      g.lineStyle(2.4, 0xffffff, 1);
+      g.strokeCircle(18, 18, 11);
+      for (const [x0, y0, x1, y1] of [[18, 1, 18, 8], [18, 28, 18, 35], [1, 18, 8, 18], [28, 18, 35, 18]] as const) g.lineBetween(x0, y0, x1, y1);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(18, 18, 1.6);
+    });
     bake('spark', 8, 8, () => {
       g.fillStyle(0xffffff, 1);
       g.fillCircle(4, 4, 3.5);
@@ -306,6 +322,88 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /** A tap on the field: pick a soldier, or (with one picked) pick the enemy they should shoot. */
+  private onTap(pointer: Phaser.Input.Pointer): void {
+    const x = pointer.worldX;
+    const y = pointer.worldY;
+    for (const rig of this.rigs.values()) {
+      if (!Phaser.Geom.Rectangle.Inflate(rig.body.getBounds(), 14, 8).contains(x, y)) continue;
+      this.tapSoldier(rig);
+      return;
+    }
+    if (!this.selected) return;
+    const state = this.session.getState();
+    let best: Enemy | undefined;
+    let bestD = Infinity;
+    for (const e of state.enemies) {
+      if (e.hp <= 0 || e.y < 0) continue;
+      const reach = ENEMIES[e.kind].radius + 18; // fingers are fat: a generous hit area
+      const d = Math.hypot(e.x - x, e.y - 10 - y);
+      if (d <= reach && d < bestD) {
+        best = e;
+        bestD = d;
+      }
+    }
+    if (best) {
+      this.session.dispatch({ type: 'focusWatchman', kind: this.selected, enemyId: best.id });
+      this.ring(best.x, best.y, 30, ROLE_TINT[this.selected]);
+    }
+    this.select(null);
+  }
+
+  /** Tap on a soldier: pick them, or drop the pick; tapping a picked soldier who has an order cancels it. */
+  private tapSoldier(rig: WatchmanRig): void {
+    if (!FOCUSABLE.includes(rig.kind)) {
+      this.tweens.add({ targets: rig.body, y: rig.body.y - 5, duration: 90, yoyo: true }); // area roles take no orders
+      return;
+    }
+    if (this.selected === rig.kind) {
+      const hasOrder = this.session.getState().watchmen.some((w) => w.id === rig.id && w.focus !== undefined);
+      if (hasOrder) this.session.dispatch({ type: 'focusWatchman', kind: rig.kind, enemyId: null });
+      this.select(null);
+      return;
+    }
+    this.select(rig.kind);
+  }
+
+  /** Show which soldier is waiting for a target: a pulsing ring at their feet and a bobbing crosshair above. */
+  private select(kind: WatchmanKind | null): void {
+    this.selected = kind;
+    for (const o of this.selectFx) o.destroy();
+    this.selectFx = [];
+    const rig = kind ? this.rigByKind.get(kind) : undefined;
+    if (!rig || !kind) return;
+    const tint = ROLE_TINT[kind];
+    const ring = this.add.ellipse(rig.body.x, rig.body.y - 1, 46, 13, tint, 0.18).setStrokeStyle(2, tint, 0.95).setDepth(3.95);
+    this.tweens.add({ targets: ring, scaleX: { from: 0.92, to: 1.12 }, alpha: { from: 0.7, to: 1 }, duration: 480, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    const mark = this.add.image(rig.body.x, rig.body.y - rig.body.displayHeight - 12, 'reticle').setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setDepth(20).setScale(0.7);
+    this.tweens.add({ targets: mark, y: mark.y - 5, angle: 90, duration: 700, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    this.selectFx = [ring, mark];
+  }
+
+  /** Keep a crosshair on every enemy a watchman has been ordered to shoot. */
+  private syncReticles(state: GameState): void {
+    const live = new Set<number>();
+    for (const w of state.watchmen) {
+      const sprite = w.focus === undefined ? undefined : this.sprites.get(w.focus);
+      if (!sprite) continue;
+      live.add(w.id);
+      let mark = this.reticles.get(w.id);
+      if (!mark) {
+        mark = this.add.image(sprite.x, sprite.y, 'reticle').setTint(ROLE_TINT[w.kind]).setBlendMode(Phaser.BlendModes.ADD).setDepth(19);
+        this.tweens.add({ targets: mark, angle: 360, duration: 2400, repeat: -1 });
+        this.reticles.set(w.id, mark);
+      }
+      const enemy = state.enemies.find((e) => e.id === w.focus);
+      mark.setPosition(sprite.x, sprite.y - 6).setScale(((enemy ? ENEMIES[enemy.kind].radius : 14) + 10) / 14);
+    }
+    for (const [id, mark] of this.reticles) {
+      if (live.has(id)) continue;
+      mark.destroy();
+      this.reticles.delete(id);
+    }
+  }
+
   /** Each hired soldier stands on the ground around the tower: a body, a shadow and an aimable weapon arm. */
   private syncWatchmen(state: GameState): void {
     for (const w of state.watchmen) {
@@ -333,9 +431,15 @@ export class BattleScene extends Phaser.Scene {
   private aimWatchmen(state: GameState, now: number, delta: number): void {
     for (const rig of this.rigs.values()) {
       const range = WATCHMEN[rig.kind].range;
+      const order = state.watchmen.find((w) => w.id === rig.id)?.focus;
       let target: Enemy | null = null;
       let best = Infinity;
       for (const e of state.enemies) {
+        if (e.id === order && e.hp > 0 && (e.x - FIELD.towerX) ** 2 + (e.y - FIELD.towerY) ** 2 <= range * range) {
+          target = e; // an ordered target wins over the usual choice
+          best = -Infinity;
+          continue;
+        }
         if (e.hp <= 0 || e.y < 0) continue;
         const d = (e.x - FIELD.towerX) ** 2 + (e.y - FIELD.towerY) ** 2;
         if (d > range * range) continue;
