@@ -13,6 +13,8 @@ test('main menu: logo, how to play, settings, and back to the menu from the game
   await page.getByTestId('menu-howto').click();
   await expect(page.getByTestId('howto')).toBeVisible();
   await expect(page.getByTestId('howto-step-6')).toBeVisible();
+  await expect(page.getByTestId('howto-enemy-mourner')).toBeAttached(); // every Hollow kind is explained
+  await expect(page.getByTestId('howto-enemy-longNight')).toBeAttached();
   await page.getByTestId('menu-back').click();
   await expect(page.getByTestId('main-menu')).toBeVisible();
 
