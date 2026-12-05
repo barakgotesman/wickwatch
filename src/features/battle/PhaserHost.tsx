@@ -18,5 +18,5 @@ export function PhaserHost() {
       game.destroy(true);
     };
   }, [session]);
-  return <div ref={ref} className="absolute inset-0" data-testid="battlefield" />;
+  return <div ref={ref} className="absolute inset-0 overflow-hidden" data-testid="battlefield" />;
 }

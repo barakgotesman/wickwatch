@@ -19,7 +19,8 @@ export function createGame(parent: HTMLElement, session: GameSession): Phaser.Ga
     width: FIELD.width * renderScale(),
     height: FIELD.height * renderScale(),
     backgroundColor: '#0b0a14',
-    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    // ENVELOP fills the whole battlefield area (no side bars); the edges of the field may be cropped a little.
+    scale: { mode: Phaser.Scale.ENVELOP, autoCenter: Phaser.Scale.CENTER_BOTH },
     scene: [new BattleScene(session)],
     banner: false,
   });

@@ -6,13 +6,14 @@ import type { SkillId } from '@/types/game';
 
 /**
  * Transparent layer over the battlefield while a targeted skill is armed. Converts
- * the tap into field coordinates (the canvas is letterboxed to fit) and sends it as a command.
+ * the tap into field coordinates (the canvas is scaled to cover the area and centred) and sends it as a command.
  */
 export function AimOverlay({ skill, onDone }: { skill: SkillId; onDone: () => void }) {
   const session = useSession();
   const place = (e: React.PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    const scale = Math.min(box.width / FIELD.width, box.height / FIELD.height);
+    // The canvas fills the area and crops the field's edges (envelop), so the larger ratio applies.
+    const scale = Math.max(box.width / FIELD.width, box.height / FIELD.height);
     const offX = (box.width - FIELD.width * scale) / 2;
     const offY = (box.height - FIELD.height * scale) / 2;
     const x = (e.clientX - box.left - offX) / scale;
