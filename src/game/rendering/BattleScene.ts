@@ -20,7 +20,7 @@ export const BATTLE_SCENE_KEY = 'battle';
 const COIN_TARGET = { x: 52, y: 22 } as const;
 const AMBIENT_DAY = 0xa59cd8;
 const AMBIENT_DARK = 0x4a4478;
-const LANTERN = { x: FIELD.towerX, y: FIELD.towerY - 72, radius: 600, darkRadius: 340 } as const;
+const LANTERN = { x: FIELD.towerX, y: FIELD.towerY - 72, radius: 520, darkRadius: 300 } as const;
 
 /**
  * Emit-anywhere-in-a-rectangle zone built from Phaser's own Rectangle. The cast
@@ -221,9 +221,9 @@ export class BattleScene extends Phaser.Scene {
 
     this.mist = this.add.tileSprite(FIELD.width / 2, 440, FIELD.width, 128, 'mist').setDepth(2).setAlpha(0.7);
 
-    this.lantern = this.lights.addLight(LANTERN.x, LANTERN.y, LANTERN.radius, 0xffb347, 2);
-    this.tweens.add({ targets: this.lantern, intensity: { from: 1.7, to: 2.3 }, duration: 650, yoyo: true, repeat: -1, ease: 'sine.inout' });
-    this.add.image(LANTERN.x, LANTERN.y - 2, 'lanternGlow').setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
+    this.lantern = this.lights.addLight(LANTERN.x, LANTERN.y, LANTERN.radius, 0xffb347, 1.25);
+    this.tweens.add({ targets: this.lantern, intensity: { from: 1.05, to: 1.45 }, duration: 650, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    this.add.image(LANTERN.x, LANTERN.y - 2, 'lanternGlow').setDepth(8).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5);
   }
 
   /** Persistent particle emitters; effects call `explode` on them. */

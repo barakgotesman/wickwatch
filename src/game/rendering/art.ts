@@ -390,10 +390,10 @@ export function drawUpgradeArt(scene: Phaser.Scene): void {
     g.fillCircle(6, 9, 2.5);
   });
   bake('flame', 40, 56, () => {
-    g.fillStyle(0xffe08a, 1);
+    g.fillStyle(0xffc766, 1);
     g.fillEllipse(20, 36, 20, 28);
     g.fillTriangle(10, 34, 30, 34, 20, 2);
-    g.fillStyle(0xffffff, 1);
+    g.fillStyle(0xffe9b8, 1);
     g.fillEllipse(20, 40, 8, 14);
   });
   bake('flask', 10, 12, () => {

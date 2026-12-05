@@ -5,7 +5,7 @@ import { IRONWORK_TIERS } from './art';
 
 /** Beam look for a Flame level: thicker and hotter as the lantern burns brighter. */
 export function flameStyle(level: number): { width: number; tint: number; sparks: number } {
-  const tints = [0xffd27a, 0xffa23d, 0xfff0c2, 0xa8dcff];
+  const tints = [0xffc266, 0xff9a3d, 0xffd9a0, 0x8cc8f0]; // warm, never near-white: additive blending would blow it out
   return {
     width: Math.min(9, 2.5 + level * 0.55),
     tint: tints[Math.min(tints.length - 1, Math.floor(level / 3))] ?? 0xffd27a,
@@ -42,16 +42,16 @@ export class UpgradeVisuals {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    this.flame = scene.add.image(LANTERN.x, LANTERN.y + 2, 'flame').setDepth(8.5).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.8);
-    scene.tweens.add({ targets: this.flame, angle: { from: -4, to: 4 }, alpha: { from: 0.65, to: 0.95 }, duration: 240, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    this.flame = scene.add.image(LANTERN.x, LANTERN.y + 2, 'flame').setDepth(8.5).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5);
+    scene.tweens.add({ targets: this.flame, angle: { from: -4, to: 4 }, alpha: { from: 0.38, to: 0.6 }, duration: 240, yoyo: true, repeat: -1, ease: 'sine.inout' });
     this.flameFire = scene.add
       .particles(LANTERN.x, LANTERN.y - 12, 'spark', {
         lifespan: { min: 400, max: 900 },
         speedY: { min: -50, max: -20 },
         speedX: { min: -10, max: 10 },
-        scale: { start: 0.9, end: 0 },
-        alpha: { start: 0.9, end: 0 },
-        color: [0xfff0c2, 0xffb347, 0xff6a2a],
+        scale: { start: 0.8, end: 0 },
+        alpha: { start: 0.55, end: 0 },
+        color: [0xffd27a, 0xffb347, 0xff6a2a],
         frequency: 120,
         blendMode: 'ADD',
       })
@@ -78,7 +78,7 @@ export class UpgradeVisuals {
     const grew = this.primed && level > this.flameLevel;
     this.flameLevel = level;
     this.style = flameStyle(level);
-    this.flame.setScale(0.8 + Math.min(0.7, level * 0.05)).setTint(this.style.tint);
+    this.flame.setScale(0.7 + Math.min(0.5, level * 0.04)).setTint(this.style.tint);
     this.flameFire.setFrequency(Math.max(25, 120 - level * 8));
     this.flameFire.setParticleScale(0.9 + Math.min(1, level * 0.06));
     if (grew) this.pop(LANTERN.x, LANTERN.y, this.style.tint);
