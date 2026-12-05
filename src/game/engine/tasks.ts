@@ -1,4 +1,4 @@
-import { taskById, type TaskDef } from '@/data/tasks';
+import { TASKS, taskById, taskSeries, type TaskDef } from '@/data/tasks';
 import type { GameState } from '@/types/game';
 
 /** How far along a task is, clamped to its target. Pure: reads only state. */
@@ -31,4 +31,21 @@ export function claimTask(state: GameState, id: string): { readonly state: GameS
   const task = taskById(id);
   if (!task || taskClaimed(state, task) || !taskComplete(state, task)) return null;
   return { state: { ...state, coins: state.coins + task.reward, claimedTasks: [...state.claimedTasks, task.id] }, reward: task.reward };
+}
+
+/**
+ * The tasks worth showing: for each series (e.g. Flame levels, wave milestones) only the next
+ * unclaimed one, so earlier levels disappear once claimed and later ones stay hidden until reached.
+ */
+export function visibleTasks(state: GameState): readonly TaskDef[] {
+  const seen = new Set<string>();
+  const out: TaskDef[] = [];
+  for (const task of TASKS) {
+    if (taskClaimed(state, task)) continue;
+    const series = taskSeries(task);
+    if (seen.has(series)) continue;
+    seen.add(series);
+    out.push(task);
+  }
+  return out;
 }

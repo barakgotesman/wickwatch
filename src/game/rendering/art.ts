@@ -211,22 +211,6 @@ export function drawEnemyFrame(g: G, kind: EnemyKind, frame: number, c: number):
   }
 }
 
-/** A wooden ledge with brackets and railing posts, built onto the tower for a soldier to stand on. */
-export function drawPost(g: G): void {
-  g.fillStyle(OUTLINE, 1);
-  g.fillRect(0, 6, 44, 8);
-  g.fillStyle(0x6a4a30, 1);
-  g.fillRect(1, 7, 42, 5);
-  g.fillStyle(0x8a6a48, 1);
-  g.fillRect(1, 7, 42, 2);
-  g.fillStyle(0x4a3424, 1);
-  g.fillTriangle(8, 13, 20, 13, 8, 20);
-  g.fillTriangle(24, 13, 36, 13, 36, 20);
-  g.fillStyle(0x3a2a1c, 1);
-  g.fillRect(1, 1, 2, 6);
-  g.fillRect(41, 1, 2, 6);
-}
-
 /**
  * Bake the static scenery into separate textures so each layer can be lit,
  * swayed or blended independently: sky, stars, moon, two skylines, ground + tower, lantern glow.

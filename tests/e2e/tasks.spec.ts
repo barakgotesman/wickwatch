@@ -36,7 +36,9 @@ test('tasks: finished tasks show a badge, can be claimed for coins, and stay cla
   const row = page.getByTestId('task-wave-5');
   await expect(row).toHaveAttribute('data-state', 'ready');
   await page.getByTestId('claim-wave-5').click();
-  await expect(row).toHaveAttribute('data-state', 'claimed');
+  await expect(row).toHaveCount(0); // claimed tasks leave the list
+  await expect(page.getByTestId('task-wave-10')).toHaveAttribute('data-state', 'open'); // the next milestone takes its place
+  await expect(page.getByTestId('task-wave-20')).toHaveCount(0); // later ones stay hidden
   await page.getByTestId('tasks-close').click();
   await expect(page.getByTestId('tasks-panel')).toHaveCount(0);
   await expect(open).toHaveAttribute('data-ready', '0');
@@ -44,6 +46,7 @@ test('tasks: finished tasks show a badge, can be claimed for coins, and stay cla
 
   await resume(page);
   await page.getByTestId('tasks-open').click();
-  await expect(page.getByTestId('task-wave-5')).toHaveAttribute('data-state', 'claimed');
+  await expect(page.getByTestId('task-wave-5')).toHaveCount(0);
+  await expect(page.getByTestId('task-wave-10')).toBeVisible();
   expect(errors).toEqual([]);
 });

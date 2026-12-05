@@ -7,7 +7,7 @@ import { bossPhase } from '@/game/engine';
 import { towerMaxHp } from '@/game/engine/stats';
 import type { GameSession } from '@/game/session/session';
 import type { Enemy, EnemyKind, GameEvent, GameState, WatchmanKind } from '@/types/game';
-import { drawEnemyFrame, drawPost, drawScenery, drawUpgradeArt, ENEMY_FRAMES } from './art';
+import { drawEnemyFrame, drawScenery, drawUpgradeArt, ENEMY_FRAMES } from './art';
 import { drawWatchmanShape, UNIT_H, UNIT_K, UNIT_SCALE, UNIT_W } from './watchmenArt';
 import { AudioDirector, preloadAudio } from '@/services/audio';
 import { UpgradeVisuals } from './upgradeVisuals';
@@ -156,7 +156,6 @@ export class BattleScene extends Phaser.Scene {
       });
     }
     for (const kind of Object.keys(WATCHMEN) as WatchmanKind[]) bake(`watchman-${kind}`, UNIT_W * UNIT_K, UNIT_H * UNIT_K, () => drawWatchmanShape(g, kind));
-    bake('post', 44, 22, () => drawPost(g));
     bake('spark', 8, 8, () => {
       g.fillStyle(0xffffff, 1);
       g.fillCircle(4, 4, 3.5);
@@ -301,7 +300,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Each hired soldier stands at their post on the tower (some on a ledge built for them). */
+  /** Each hired soldier stands on the ground around the tower, with a shadow under their feet. */
   private syncWatchmen(state: GameState): void {
     for (const w of state.watchmen) {
       if (this.watchmanSprites.has(w.id)) continue;
@@ -313,7 +312,8 @@ export class BattleScene extends Phaser.Scene {
       this.unitByKind.set(w.kind, img);
       this.tweens.add({ targets: img, scaleY: { from: UNIT_SCALE, to: UNIT_SCALE * 1.03 }, duration: 1300 + w.id * 90, yoyo: true, repeat: -1, ease: 'sine.inout' }); // breathing
       const parts: Phaser.GameObjects.Image[] = [img];
-      if (Math.abs(slot.x) >= 40) parts.push(this.add.image(x, y - 6, 'post').setOrigin(0.5, 0).setDepth(3.9).setLighting(true));
+      // A soft shadow under the feet grounds the soldier.
+      parts.push(this.add.ellipse(x, y - 1, 30, 7, 0x000000, 0.4).setDepth(3.9) as unknown as Phaser.GameObjects.Image);
       if (this.time.now > 800) {
         // A soldier bought mid-run drops onto the tower with a puff of sparks.
         for (const part of parts) {

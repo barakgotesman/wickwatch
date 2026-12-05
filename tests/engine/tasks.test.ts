@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TASKS, taskById } from '@/data/tasks';
 import { WATCHMAN_ORDER } from '@/data/watchmen';
-import { applyCommand, taskComplete, taskProgress } from '@/game/engine';
+import { applyCommand, taskComplete, taskProgress, visibleTasks } from '@/game/engine';
 import { arena, enemy, run, watchman } from './helpers';
 
 describe('tasks', () => {
@@ -44,5 +44,18 @@ describe('tasks', () => {
   it('records the best wave as waves advance', () => {
     const resting = arena({ phase: 'resting', restTimer: 0.01, wave: 3, bestWave: 3 });
     expect(run(resting, 0.5).state.bestWave).toBe(4);
+  });
+
+  it('shows only the next task of each series and drops claimed ones', () => {
+    const ids = (s: ReturnType<typeof arena>) => visibleTasks(s).map((t) => t.id);
+    const fresh = arena();
+    expect(ids(fresh)).toContain('flame-5');
+    expect(ids(fresh)).not.toContain('flame-12');
+    expect(ids(fresh).filter((id) => id.startsWith('wave-'))).toEqual(['wave-5']);
+    const after = arena({ claimedTasks: ['flame-5', 'wave-5'] });
+    expect(ids(after)).toContain('flame-12');
+    expect(ids(after)).not.toContain('flame-5');
+    expect(ids(after)).toContain('wave-10');
+    expect(ids(after)).not.toContain('wave-20');
   });
 });

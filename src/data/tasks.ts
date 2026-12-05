@@ -62,6 +62,19 @@ export const TASKS: readonly TaskDef[] = [
   task('wave-30', { kind: 'wave' }, 30, 1500),
 ];
 
+/** Tasks of one kind about one subject (e.g. every Flame upgrade level) form a series, listed in rising order. */
+export function taskSeries(task: TaskDef): string {
+  const g = task.goal;
+  switch (g.kind) {
+    case 'kill': return `kill-${g.enemy}`;
+    case 'hire': return `hire-${g.watchman}`;
+    case 'rank': return `rank-${g.watchman}`;
+    case 'upgrade': return `upgrade-${g.upgrade}`;
+    case 'skill': return `skill-${g.skill}`;
+    case 'wave': return 'wave';
+  }
+}
+
 /** Look up a task by id. */
 export function taskById(id: string): TaskDef | undefined {
   return TASKS.find((t) => t.id === id);
