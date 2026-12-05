@@ -415,3 +415,55 @@ export function drawWeaponArm(g: G, kind: WatchmanKind): void {
     }
   }
 }
+
+/** Pieces of armor a watchman wears per Ironwork tier (1 pauldrons, 2 breastplate and gorget, 3 gilded trim). */
+export const ARMOR_TIERS = 3;
+
+/**
+ * Steel armor drawn over the body on the same 36x56 grid, cumulative: tier N includes every tier
+ * below it, so the scene just swaps textures when Ironwork grows.
+ */
+export function drawArmor(g: G, tier: number): void {
+  g.scaleCanvas(UNIT_K, UNIT_K);
+  const trim = tier >= 3 ? BRASS : 0x5a6074;
+  // Tier 1: rounded pauldrons on both shoulders.
+  for (const [cx, flip] of [[10.6, -1], [25.4, 1]] as const) {
+    const pts: Pt[] = [[cx - 4.6 * flip, 20.6], [cx - 1 * flip, 18.6], [cx + 4.2 * flip, 20.8], [cx + 4.6 * flip, 24.6], [cx - 3.4 * flip, 25]];
+    poly(g, pts, tone(STEEL, -30), 1, 1.5);
+    poly(g, [pts[0] as Pt, pts[1] as Pt, [cx + 1.6 * flip, 21.2], [cx - 2.8 * flip, 23.2]], STEEL, 1);
+    g.lineStyle(0.9, trim, 1);
+    g.lineBetween(cx - 3.6 * flip, 24.8, cx + 4.4 * flip, 24.4);
+    g.fillStyle(0xffffff, 0.7);
+    g.fillRect(cx - 2.6 * flip - 0.5, 20.6, 1.4, 0.7);
+    g.fillStyle(trim, 1);
+    g.fillCircle(cx + 1.6 * flip, 22.8, 0.7);
+  }
+  if (tier < 2) return;
+  // Tier 2: gorget at the throat and a riveted breastplate over the coat.
+  g.fillStyle(INK, 1);
+  g.fillEllipse(18, 20.4, 12.6, 4.2);
+  g.fillStyle(tone(STEEL, -20), 1);
+  g.fillEllipse(18, 20.6, 11.2, 3.2);
+  g.fillStyle(STEEL, 1);
+  g.fillEllipse(17.4, 20.1, 8.4, 2);
+  const plate: Pt[] = [[12.8, 22], [23.2, 22], [22.6, 31], [18, 33.4], [13.4, 31]];
+  poly(g, plate, tone(STEEL, -32), 1, 1.6);
+  poly(g, [[12.8, 22], [18, 22], [18, 33.4], [13.4, 31]], tone(STEEL, 6), 1);
+  poly(g, [[13.6, 22.8], [16, 22.8], [15.2, 30], [14, 29.4]], tone(STEEL, 55), 0.7);
+  g.lineStyle(0.8, tone(STEEL, -45), 1);
+  g.lineBetween(18, 22.4, 18, 33);
+  g.lineStyle(0.9, trim, 1);
+  g.lineBetween(13.2, 30.4, 22.8, 30.4);
+  g.fillStyle(trim, 1);
+  for (const [x, y] of [[14.6, 24.4], [21.4, 24.4], [15.4, 28.4], [20.6, 28.4]] as const) g.fillCircle(x, y, 0.6);
+  if (tier < 3) return;
+  // Tier 3: gilded rim and a small lantern crest on the chest.
+  g.lineStyle(1.1, BRASS, 1);
+  g.strokePoints(plate.map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+  g.fillStyle(INK, 1);
+  g.fillRoundedRect(16.2, 24.4, 3.6, 4.6, 1);
+  g.fillStyle(BRASS, 1);
+  g.fillRoundedRect(16.8, 25, 2.4, 3.4, 0.8);
+  g.fillStyle(0xfff0c2, 1);
+  g.fillCircle(18, 26.8, 0.9);
+}

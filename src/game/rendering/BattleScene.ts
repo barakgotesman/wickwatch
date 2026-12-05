@@ -8,7 +8,7 @@ import { towerMaxHp } from '@/game/engine/stats';
 import type { GameSession } from '@/game/session/session';
 import type { Enemy, EnemyKind, GameEvent, GameState, WatchmanKind } from '@/types/game';
 import { drawEnemyFrame, drawScenery, drawUpgradeArt, ENEMY_FRAMES } from './art';
-import { drawWatchmanBody, drawWeaponArm, UNIT_H, UNIT_K, UNIT_W, WEAPON_H, WEAPON_W } from './watchmenArt';
+import { ARMOR_TIERS, drawArmor, drawWatchmanBody, drawWeaponArm, UNIT_H, UNIT_K, UNIT_W, WEAPON_H, WEAPON_W } from './watchmenArt';
 import { WatchmanRig } from './watchmanRig';
 import { AudioDirector, preloadAudio } from '@/services/audio';
 import { UpgradeVisuals } from './upgradeVisuals';
@@ -161,6 +161,7 @@ export class BattleScene extends Phaser.Scene {
       bake(`watchman-${kind}`, UNIT_W * UNIT_K, UNIT_H * UNIT_K, () => drawWatchmanBody(g, kind));
       bake(`weapon-${kind}`, WEAPON_W * UNIT_K, WEAPON_H * UNIT_K, () => drawWeaponArm(g, kind));
     }
+    for (let tier = 1; tier <= ARMOR_TIERS; tier++) bake(`armor-${tier}`, UNIT_W * UNIT_K, UNIT_H * UNIT_K, () => drawArmor(g, tier));
     bake('spark', 8, 8, () => {
       g.fillStyle(0xffffff, 1);
       g.fillCircle(4, 4, 3.5);
@@ -345,6 +346,7 @@ export class BattleScene extends Phaser.Scene {
           target = e;
         }
       }
+      rig.setUpgrades(state.upgrades);
       rig.update(now, delta, target);
     }
   }

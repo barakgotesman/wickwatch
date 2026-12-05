@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import type { WatchmanKind } from '@/types/game';
-import { MUZZLE_LOCAL, SHOULDER, UNIT_H, UNIT_SCALE, UNIT_W, WEAPON_PIVOT_X, WEAPON_W } from './watchmenArt';
+import type { GameState } from '@/types/game';
+import { flameStyle } from './upgradeVisuals';
+import { ARMOR_TIERS, MUZZLE_LOCAL, SHOULDER, UNIT_H, UNIT_SCALE, UNIT_W, WEAPON_PIVOT_X, WEAPON_W } from './watchmenArt';
 
 /** Logical grid units to screen pixels (the baked texture is shown at 1.15x its logical size). */
 const PX = UNIT_SCALE * 3;
@@ -31,9 +33,16 @@ export class WatchmanRig {
   /** Last target the soldier fired at, kept briefly so the weapon stays on it between shots. */
   private lock: { x: number; y: number; until: number } | null = null;
   private readonly phase: number;
+  /** Ironwork armor drawn over the body, swapped by tier. */
+  private readonly armor: Phaser.GameObjects.Image;
+  /** Ember glow at the muzzle that grows with the Flame upgrade. */
+  private readonly ember: Phaser.GameObjects.Image;
+  private readonly breath: Phaser.Tweens.Tween;
+  private levels: GameState['upgrades'] | null = null;
+  private tier = 0;
 
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     readonly id: number,
     readonly kind: WatchmanKind,
     readonly x: number,
@@ -50,13 +59,39 @@ export class WatchmanRig {
       .setDepth(depth + 0.01)
       .setLighting(true);
     // Breathing: a slow, tiny stretch so idle soldiers are never frozen.
-    scene.tweens.add({ targets: this.body, scaleY: { from: UNIT_SCALE, to: UNIT_SCALE * 1.03 }, duration: 1300 + id * 90, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    this.breath = scene.tweens.add({ targets: this.body, scaleY: { from: UNIT_SCALE, to: UNIT_SCALE * 1.03 }, duration: 1300 + id * 90, yoyo: true, repeat: -1, ease: 'sine.inout' });
+    this.armor = scene.add.image(x, y, 'armor-1').setOrigin(0.5, 1).setScale(UNIT_SCALE).setDepth(depth + 0.005).setLighting(true).setVisible(false);
+    this.ember = scene.add.image(x, y, 'softGlow').setBlendMode(Phaser.BlendModes.ADD).setDepth(depth + 0.02).setVisible(false);
     this.apply(0);
   }
 
   /** Every display object of this soldier, for effects that act on all of them. */
   parts(): Phaser.GameObjects.Components.Tint[] {
     return [this.body, this.weapon];
+  }
+
+  /**
+   * Show the upgrades on the soldier: Flame lights an ember at the muzzle, Tempo quickens every
+   * motion and leaves after-images, Ironwork adds armor. Cheap to call every frame.
+   */
+  setUpgrades(upgrades: GameState['upgrades']): void {
+    const prev = this.levels;
+    this.levels = upgrades;
+    if (prev && prev.flame === upgrades.flame && prev.tempo === upgrades.tempo && prev.ironwork === upgrades.ironwork) return;
+    const style = flameStyle(upgrades.flame);
+    this.ember.setTint(style.tint).setVisible(upgrades.flame > 0);
+    this.breath.timeScale = 1 + Math.min(2, upgrades.tempo * 0.1);
+    const tier = upgrades.ironwork >= 6 ? 3 : upgrades.ironwork >= 3 ? 2 : upgrades.ironwork >= 1 ? 1 : 0;
+    if (tier !== this.tier) {
+      this.tier = Math.min(ARMOR_TIERS, tier);
+      this.armor.setVisible(tier > 0);
+      if (tier > 0) this.armor.setTexture(`armor-${this.tier}`);
+    }
+    if (prev) {
+      const color = upgrades.flame > prev.flame ? style.tint : upgrades.tempo > prev.tempo ? 0xcfe8ff : 0xdfe6ff;
+      const glow = this.scene.add.image(this.body.x, this.body.y - 24, 'softGlow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(12).setScale(0.4).setAlpha(0.9);
+      this.scene.tweens.add({ targets: glow, scale: 1.6, alpha: 0, duration: 420, ease: 'quad.out', onComplete: () => glow.destroy() });
+    }
   }
 
   /** Called when the soldier shoots at (tx, ty): snap the barrel onto the target and kick back. */
@@ -69,6 +104,37 @@ export class WatchmanRig {
     this.kick = 1;
     if (this.kind === 'tinker') this.motion = 1; // wind-up and toss
     this.apply(now);
+    this.afterImages();
+  }
+
+  /** How much faster everything moves at the current Tempo level. */
+  private speed(): number {
+    return 1 + Math.min(1.5, (this.levels?.tempo ?? 0) * 0.08);
+  }
+
+  /** Tempo leaves pale after-images of the weapon streaking back along the shot. */
+  private afterImages(): void {
+    const count = Math.min(3, Math.floor((this.levels?.tempo ?? 0) / 3));
+    for (let i = 1; i <= count; i++) {
+      const ghost = this.scene.add
+        .image(this.weapon.x, this.weapon.y, `weapon-${this.kind}`)
+        .setOrigin(WEAPON_PIVOT_X / WEAPON_W, 0.5)
+        .setScale(this.weapon.scaleX, this.weapon.scaleY)
+        .setRotation(this.weapon.rotation)
+        .setTint(0x9fd8ff)
+        .setAlpha(0.5 - i * 0.1)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(this.weapon.depth - 0.001);
+      const back = i * 7 * this.dir;
+      this.scene.tweens.add({
+        targets: ghost,
+        x: ghost.x - Math.cos(this.weapon.rotation) * back,
+        y: ghost.y - Math.sin(this.weapon.rotation) * back,
+        alpha: 0,
+        duration: 170 + i * 40,
+        onComplete: () => ghost.destroy(),
+      });
+    }
   }
 
   /** The bell swings when a shockwave rings out. */
@@ -100,10 +166,10 @@ export class WatchmanRig {
         this.face(live.x);
         want = this.angleTo(live.x, live.y);
       }
-      this.angle += (want - this.angle) * Math.min(1, dt * 10);
+      this.angle += (want - this.angle) * Math.min(1, dt * 10 * this.speed());
     }
-    this.kick *= Math.exp(-dt * 13);
-    this.motion *= Math.exp(-dt * (this.kind === 'bellringer' ? 4.5 : 7));
+    this.kick *= Math.exp(-dt * 13 * this.speed());
+    this.motion *= Math.exp(-dt * (this.kind === 'bellringer' ? 4.5 : 7) * this.speed());
     this.apply(now);
   }
 
@@ -112,6 +178,8 @@ export class WatchmanRig {
     this.body.destroy();
     this.weapon.destroy();
     this.shadow.destroy();
+    this.armor.destroy();
+    this.ember.destroy();
   }
 
   /** Turn to the side the target is on, with a dead zone so a target overhead does not flip-flop. */
@@ -162,5 +230,10 @@ export class WatchmanRig {
     this.weapon.setAlpha(this.body.alpha);
     // The torso leans a touch into the shot.
     this.body.setAngle(-this.dir * this.kick * 1.6);
+    this.armor.setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY).setAngle(this.body.angle).setAlpha(this.body.alpha);
+    if (this.ember.visible) {
+      const tip = this.tip();
+      this.ember.setPosition(tip.x, tip.y).setScale(0.18 + Math.min(0.45, (this.levels?.flame ?? 0) * 0.035) + this.kick * 0.25).setAlpha((0.45 + 0.15 * Math.sin(now / 130 + this.phase)) * this.body.alpha);
+    }
   }
 }
