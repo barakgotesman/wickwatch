@@ -8,7 +8,8 @@ import { towerMaxHp } from '@/game/engine/stats';
 import type { GameSession } from '@/game/session/session';
 import type { Enemy, EnemyKind, GameEvent, GameState, WatchmanKind } from '@/types/game';
 import { drawEnemyFrame, drawScenery, drawUpgradeArt, ENEMY_FRAMES } from './art';
-import { drawWatchmanShape, UNIT_H, UNIT_K, UNIT_SCALE, UNIT_W } from './watchmenArt';
+import { drawWatchmanBody, drawWeaponArm, UNIT_H, UNIT_K, UNIT_W, WEAPON_H, WEAPON_W } from './watchmenArt';
+import { WatchmanRig } from './watchmanRig';
 import { AudioDirector, preloadAudio } from '@/services/audio';
 import { UpgradeVisuals } from './upgradeVisuals';
 
@@ -40,8 +41,8 @@ export class BattleScene extends Phaser.Scene {
   private enemyGroup!: Phaser.GameObjects.Group;
   private beamGroup!: Phaser.GameObjects.Group;
   private readonly sprites = new Map<number, Phaser.GameObjects.Sprite>();
-  private readonly unitByKind = new Map<WatchmanKind, Phaser.GameObjects.Image>();
-  private readonly kickAt = new Map<WatchmanKind, number>();
+  private readonly rigs = new Map<number, WatchmanRig>();
+  private readonly rigByKind = new Map<WatchmanKind, WatchmanRig>();
   private lastLob = 0;
   private readonly hpBars = new Map<number, Phaser.GameObjects.Rectangle>();
   private readonly barPool: Phaser.GameObjects.Rectangle[] = [];
@@ -128,6 +129,7 @@ export class BattleScene extends Phaser.Scene {
     for (const [id, sprite] of this.sprites) if (!seen.has(id)) this.recycleEnemy(id, sprite);
 
     this.syncWatchmen(state);
+    this.aimWatchmen(state, now, delta);
     this.visuals.update(state, this.watchmanSprites);
     this.syncZones(state, now);
     this.syncBombsAndGraves(state);
@@ -155,7 +157,10 @@ export class BattleScene extends Phaser.Scene {
         repeat: -1,
       });
     }
-    for (const kind of Object.keys(WATCHMEN) as WatchmanKind[]) bake(`watchman-${kind}`, UNIT_W * UNIT_K, UNIT_H * UNIT_K, () => drawWatchmanShape(g, kind));
+    for (const kind of Object.keys(WATCHMEN) as WatchmanKind[]) {
+      bake(`watchman-${kind}`, UNIT_W * UNIT_K, UNIT_H * UNIT_K, () => drawWatchmanBody(g, kind));
+      bake(`weapon-${kind}`, WEAPON_W * UNIT_K, WEAPON_H * UNIT_K, () => drawWeaponArm(g, kind));
+    }
     bake('spark', 8, 8, () => {
       g.fillStyle(0xffffff, 1);
       g.fillCircle(4, 4, 3.5);
@@ -300,29 +305,47 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Each hired soldier stands on the ground around the tower, with a shadow under their feet. */
+  /** Each hired soldier stands on the ground around the tower: a body, a shadow and an aimable weapon arm. */
   private syncWatchmen(state: GameState): void {
     for (const w of state.watchmen) {
-      if (this.watchmanSprites.has(w.id)) continue;
+      if (this.rigs.has(w.id)) continue;
       const slot = WATCHMEN[w.kind].slot;
       const x = FIELD.towerX + slot.x;
       const y = FIELD.towerY + slot.y;
-      const img = this.add.image(x, y, `watchman-${w.kind}`).setOrigin(0.5, 1).setScale(UNIT_SCALE).setDepth(4 + y / 1000).setLighting(true);
-      this.watchmanSprites.set(w.id, img);
-      this.unitByKind.set(w.kind, img);
-      this.tweens.add({ targets: img, scaleY: { from: UNIT_SCALE, to: UNIT_SCALE * 1.03 }, duration: 1300 + w.id * 90, yoyo: true, repeat: -1, ease: 'sine.inout' }); // breathing
-      const parts: Phaser.GameObjects.Image[] = [img];
-      // A soft shadow under the feet grounds the soldier.
-      parts.push(this.add.ellipse(x, y - 1, 30, 7, 0x000000, 0.4).setDepth(3.9) as unknown as Phaser.GameObjects.Image);
+      const rig = new WatchmanRig(this, w.id, w.kind, x, y);
+      this.rigs.set(w.id, rig);
+      this.rigByKind.set(w.kind, rig);
+      this.watchmanSprites.set(w.id, rig.body);
       if (this.time.now > 800) {
-        // A soldier bought mid-run drops onto the tower with a puff of sparks.
-        for (const part of parts) {
+        // A soldier bought mid-run drops onto the ground with a puff of sparks (the weapon follows the body).
+        for (const part of [rig.body, rig.shadow]) {
           const toY = part.y;
           part.setAlpha(0).setY(toY - 24);
           this.tweens.add({ targets: part, alpha: 1, y: toY, duration: 320, ease: 'bounce.out' });
         }
         this.sparks.explode(12, x, y - 10);
       }
+    }
+  }
+
+  /** Point every soldier's weapon at what it would shoot next (or let it rest) and play its motion. */
+  private aimWatchmen(state: GameState, now: number, delta: number): void {
+    for (const rig of this.rigs.values()) {
+      const range = WATCHMEN[rig.kind].range;
+      let target: Enemy | null = null;
+      let best = Infinity;
+      for (const e of state.enemies) {
+        if (e.hp <= 0 || e.y < 0) continue;
+        const d = (e.x - FIELD.towerX) ** 2 + (e.y - FIELD.towerY) ** 2;
+        if (d > range * range) continue;
+        // The sniper tracks the toughest enemy; everyone else the closest.
+        const score = rig.kind === 'mothHunter' ? -e.hp : d;
+        if (score < best) {
+          best = score;
+          target = e;
+        }
+      }
+      rig.update(now, delta, target);
     }
   }
 
@@ -430,6 +453,7 @@ export class BattleScene extends Phaser.Scene {
       case 'towerHealed': {
         const slot = WATCHMEN.chandler.slot;
         this.heal.explode(3, FIELD.towerX + slot.x, FIELD.towerY + slot.y - 24);
+        this.rigByKind.get('chandler')?.raise();
         this.float(FIELD.towerX, FIELD.towerY - 110, `+${Math.round(e.amount)}`, '#8ff0a4');
         break;
       }
@@ -499,30 +523,34 @@ export class BattleScene extends Phaser.Scene {
    */
   private unitFire(e: Extract<GameEvent, { type: 'enemyHit' }>): void {
     const style = this.visuals.beamStyle();
+    // The shot leaves the weapon itself: aim the barrel at the target first, then read its tip.
+    const rig = e.source ? this.rigByKind.get(e.source) : undefined;
+    rig?.fire(e.x, e.y, this.time.now);
+    const from = rig && e.source !== 'bellringer' ? rig.tip() : { x: e.fromX, y: e.fromY };
     switch (e.source) {
       case 'lamplighter':
-        this.beam(e.fromX, e.fromY, e.x, e.y, style.width, style.tint);
-        this.flashAt(e.fromX, e.fromY, style.tint, 0.7);
+        this.beam(from.x, from.y, e.x, e.y, style.width, style.tint);
+        this.flashAt(from.x, from.y, style.tint, 0.7);
         this.sparks.explode(style.sparks, e.x, e.y);
         break;
       case 'mothHunter':
         // A thin, bright tracer that lingers, with a big muzzle flash.
-        this.beam(e.fromX, e.fromY, e.x, e.y, 1.6, 0xd8ecff, 260);
-        this.flashAt(e.fromX, e.fromY, 0xcfe8ff, 1.3);
+        this.beam(from.x, from.y, e.x, e.y, 1.6, 0xd8ecff, 260);
+        this.flashAt(from.x, from.y, 0xcfe8ff, 1.3);
         this.sparks.explode(5 + Math.floor(style.sparks / 2), e.x, e.y);
         break;
       case 'tinker': {
         // Lob an oil flask in an arc; only one flies per throw even if the splash hits several.
         if (this.time.now - this.lastLob > 120) {
           this.lastLob = this.time.now;
-          const flask = this.add.image(e.fromX, e.fromY, 'flask').setDepth(16);
+          const flask = this.add.image(from.x, from.y, 'flask').setDepth(16);
           this.tweens.addCounter({
             from: 0,
             to: 1,
             duration: 300,
             onUpdate: (tw) => {
               const t = tw.getValue() ?? 0;
-              flask.setPosition(Phaser.Math.Linear(e.fromX, e.x, t), Phaser.Math.Linear(e.fromY, e.y, t) - Math.sin(Math.PI * t) * 70).setRotation(t * 9);
+              flask.setPosition(Phaser.Math.Linear(from.x, e.x, t), Phaser.Math.Linear(from.y, e.y, t) - Math.sin(Math.PI * t) * 70).setRotation(t * 9);
             },
             onComplete: () => {
               flask.destroy();
@@ -537,25 +565,19 @@ export class BattleScene extends Phaser.Scene {
         this.sparks.explode(4, e.x, e.y);
         break;
       default:
-        this.beam(e.fromX, e.fromY, e.x, e.y, style.width, style.tint);
+        this.beam(from.x, from.y, e.x, e.y, style.width, style.tint);
         this.sparks.explode(style.sparks, e.x, e.y);
         break;
     }
-    if (e.source) this.recoil(e.source, e.x < e.fromX ? 1 : -1);
-  }
-
-  /** The soldier who fired kicks back a little. */
-  private recoil(kind: WatchmanKind, dir: number): void {
-    const img = this.unitByKind.get(kind);
-    if (!img || this.time.now - (this.kickAt.get(kind) ?? 0) < 90) return;
-    this.kickAt.set(kind, this.time.now);
-    this.tweens.add({ targets: img, angle: { from: dir * 7, to: 0 }, duration: 150, ease: 'quad.out' });
   }
 
   /** The Bellringer swings their bell when a shockwave rings out. */
   private swing(kind: WatchmanKind): void {
-    const img = this.unitByKind.get(kind);
-    if (img) this.tweens.add({ targets: img, angle: { from: -10, to: 0 }, duration: 260, ease: 'back.out' });
+    const rig = this.rigByKind.get(kind);
+    if (!rig) return;
+    rig.swing();
+    const tip = rig.tip();
+    this.ring(tip.x, tip.y, 26, 0xffe9b0);
   }
 
   /** A white copy of the enemy that swells and dissolves where it fell. */
@@ -620,10 +642,10 @@ export class BattleScene extends Phaser.Scene {
 
   /** Tint every soldier for `ms` (Second Wind's golden haste). */
   private hasteGlow(ms: number): void {
-    for (const img of this.watchmanSprites.values()) {
-      img.setTint(0xffe08a);
-      this.tweens.add({ targets: img, alpha: { from: 1, to: 0.8 }, duration: 200, yoyo: true, repeat: Math.floor(ms / 400) });
-      this.time.delayedCall(ms, () => img.clearTint());
+    for (const rig of this.rigs.values()) {
+      for (const part of rig.parts()) part.setTint(0xffe08a);
+      this.tweens.add({ targets: rig.body, alpha: { from: 1, to: 0.8 }, duration: 200, yoyo: true, repeat: Math.floor(ms / 400) });
+      this.time.delayedCall(ms, () => rig.parts().forEach((part) => part.clearTint()));
     }
   }
 

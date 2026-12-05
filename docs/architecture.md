@@ -30,3 +30,5 @@ storage (autosave)     ─┘        │              └─ reads state, listen
 
 - Hebrew/RTL strings (`i18n/he.json`) arrive in phase 7; `t()` already centralises UI text.
 - The JS bundle is about 1.6 MB (Phaser). Consider lazy-loading the battlefield if first paint matters.
+
+- Watchmen are rigs (`rendering/watchmanRig.ts`): a body sprite plus a separate weapon arm baked from `drawWeaponArm`. The weapon rotates toward the nearest (Moth Hunter: toughest) enemy in range, snaps onto the target when the engine reports a shot and recoils; each role has its own motion (Tinker winds up and tosses, Bellringer swings, Chandler raises the candles). Shots leave from the weapon's muzzle point; the engine still decides when and what is hit, and the rig only reads events and state.

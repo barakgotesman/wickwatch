@@ -14,6 +14,23 @@ export const UNIT_K = 3;
 /** On-screen scale of a soldier sprite: the 3x texture shown slightly larger than logical size. */
 export const UNIT_SCALE = 1.15 / UNIT_K;
 
+/** Logical size of a weapon-arm texture; the shoulder pivot sits at (WEAPON_PIVOT_X, WEAPON_H / 2). */
+export const WEAPON_W = 48;
+export const WEAPON_H = 32;
+export const WEAPON_PIVOT_X = 10;
+
+/** Where the right shoulder is on the body grid when facing right (mirrored to 36 - x when facing left). */
+export const SHOULDER = { x: 22.5, y: 22 } as const;
+
+/** Where the shot leaves each weapon, in the weapon's own frame (x forward, y down, shoulder at 0,0). */
+export const MUZZLE_LOCAL: Readonly<Record<WatchmanKind, Pt>> = {
+  lamplighter: [25, -0.4],
+  mothHunter: [38.5, 0.4],
+  tinker: [22, 0],
+  bellringer: [9, 10],
+  chandler: [10, -14],
+};
+
 const INK = 0x0d0a16;
 const SKIN = 0xe3bf94;
 const LEATHER = 0x2b1f1a;
@@ -152,23 +169,12 @@ function drawBody(g: G, cloak: number, accent: number): void {
   g.fillCircle(13.8, 13.4, 1.4);
 }
 
-/** Gloved right hand gripping gear at (x, y). */
-function hand(g: G, x: number, y: number): void {
-  orb(g, x, y, 2.1, 0x3a2e34);
-}
-
-/** Right sleeve reaching from the shoulder to (x, y). */
-function sleeve(g: G, cloak: number, x: number, y: number): void {
-  poly(g, [[23.4, 21], [x + 1.6, y - 2.4], [x - 1.8, y + 0.8], [21, 25]], tone(cloak, -6), 1, 1.4);
-  poly(g, [[23.4, 21], [x + 1.6, y - 2.4], [x + 0.4, y - 3.2], [22.4, 21]], tone(cloak, 40), 0.7);
-}
-
 /**
- * Soldier figure drawn on a 36x56 logical grid (feet on the bottom edge), shaded
+ * Soldier body (no weapon arm) drawn on a 36x56 logical grid (feet on the bottom edge), shaded
  * from the upper left with ink outlines, one silhouette and palette per role.
  * Phaser's Graphics scales the whole drawing so the baked texture stays sharp.
  */
-export function drawWatchmanShape(g: G, kind: WatchmanKind): void {
+export function drawWatchmanBody(g: G, kind: WatchmanKind): void {
   g.scaleCanvas(UNIT_K, UNIT_K);
   const accent = { lamplighter: 0xffc766, bellringer: 0xd8b4fe, mothHunter: 0x8fd0ff, tinker: 0xff8a5c, chandler: 0x8ff0a4 }[kind];
   const cloak = { lamplighter: 0x4a3a62, bellringer: 0x5a4682, mothHunter: 0x3a5068, tinker: 0x6a4636, chandler: 0xd2cee4 }[kind];
@@ -184,24 +190,6 @@ export function drawWatchmanShape(g: G, kind: WatchmanKind): void {
       g.fillEllipse(17, 5.4, 12, 3.8);
       g.fillStyle(accent, 0.9);
       g.fillRect(11.6, 7.2, 12.8, 1.2);
-      // Pole with a lit lantern cage on top.
-      sleeve(g, cloak, 29.6, 31);
-      bar(g, 29, 8, 1.8, 42, 0x7a5a3a);
-      g.fillStyle(accent, 0.22);
-      g.fillCircle(30, 8, 9);
-      g.fillStyle(INK, 1);
-      g.fillRoundedRect(25.6, 2.2, 8.8, 11, 1.6);
-      g.fillStyle(0x3a2a22, 1);
-      g.fillRect(26.4, 1.2, 7.2, 2);
-      g.fillStyle(tone(accent, -20), 1);
-      g.fillRoundedRect(26.6, 4, 6.8, 8.4, 1.2);
-      g.fillStyle(0xfff0c2, 1);
-      g.fillRoundedRect(28, 5.4, 4, 5.6, 1.4);
-      g.fillStyle(0xffffff, 0.9);
-      g.fillRect(28.8, 6.2, 1.2, 2.2);
-      g.lineStyle(0.8, INK, 1);
-      g.lineBetween(30, 4, 30, 12.4);
-      hand(g, 29.9, 31);
       break;
     }
     case 'bellringer': {
@@ -221,19 +209,6 @@ export function drawWatchmanShape(g: G, kind: WatchmanKind): void {
       g.lineStyle(0.9, accent, 0.9);
       g.lineBetween(10.4, 12.4, 13, 12.4);
       g.lineBetween(23, 12.4, 25.8, 12);
-      // Brass handbell raised on the right.
-      sleeve(g, cloak, 28.4, 27.4);
-      g.fillStyle(INK, 1);
-      g.fillRect(27.4, 24.5, 2, 5);
-      poly(g, [[28.4, 28], [24.2, 41], [32.8, 41]], BRASS, 1, 1.5);
-      poly(g, [[28.4, 28.4], [24.8, 40.4], [28.4, 40.4]], tone(BRASS, -28), 0.8);
-      poly(g, [[27.6, 29.6], [25.6, 38], [26.6, 38]], 0xfff0c2, 0.8);
-      g.fillStyle(INK, 1);
-      g.fillRect(23.4, 40.6, 10.2, 2.2);
-      g.fillStyle(tone(BRASS, 25), 1);
-      g.fillRect(23.8, 41, 9.4, 1.2);
-      orb(g, 28.4, 44.4, 1.7, 0x6a5a3a);
-      hand(g, 28.4, 27.2);
       break;
     }
     case 'mothHunter': {
@@ -263,23 +238,6 @@ export function drawWatchmanShape(g: G, kind: WatchmanKind): void {
       // Bandolier of cartridges across the chest.
       g.fillStyle(0xd8b05a, 1);
       for (let i = 0; i < 4; i++) g.fillRect(14.4 + i * 2.6, 23.4 + i * 3.1, 1.3, 2.2);
-      // Long rifle held diagonally.
-      sleeve(g, cloak, 24, 30);
-      g.lineStyle(3.2, INK, 1);
-      g.lineBetween(3, 40, 33, 18);
-      g.lineStyle(2, 0x6a4a30, 1);
-      g.lineBetween(3, 40, 15, 31.2);
-      g.lineStyle(1.7, STEEL, 1);
-      g.lineBetween(15, 31.2, 33, 18);
-      g.lineStyle(0.6, 0xffffff, 0.8);
-      g.lineBetween(15, 30.6, 33, 17.4);
-      g.fillStyle(INK, 1);
-      g.fillRoundedRect(19.2, 22.6, 6.4, 3.6, 1.2);
-      g.fillStyle(0x3a4c68, 1);
-      g.fillRoundedRect(19.8, 23, 5.2, 2.6, 1);
-      g.fillStyle(accent, 1);
-      g.fillCircle(25.2, 24.2, 1.1);
-      hand(g, 22.6, 27.4);
       break;
     }
     case 'tinker': {
@@ -322,21 +280,6 @@ export function drawWatchmanShape(g: G, kind: WatchmanKind): void {
         g.fillStyle(0x8a6a48, 1);
         g.fillRect(fx - 0.7, fy - 3.6, 1.4, 1.2);
       }
-      // Wrench in hand.
-      sleeve(g, cloak, 29, 33);
-      g.lineStyle(3.2, INK, 1);
-      g.lineBetween(29, 24, 29, 42);
-      g.lineStyle(1.8, STEEL, 1);
-      g.lineBetween(29, 24, 29, 42);
-      g.lineStyle(0.6, 0xffffff, 0.8);
-      g.lineBetween(28.5, 24, 28.5, 42);
-      g.fillStyle(INK, 1);
-      g.fillCircle(29, 22.6, 3.6);
-      g.fillStyle(STEEL, 1);
-      g.fillCircle(29, 22.6, 2.8);
-      g.fillStyle(INK, 1);
-      g.fillRect(28.2, 19.4, 1.8, 3);
-      hand(g, 29, 33.2);
       break;
     }
     case 'chandler': {
@@ -359,17 +302,115 @@ export function drawWatchmanShape(g: G, kind: WatchmanKind): void {
       poly(g, [[14, 36], [22, 36], [23.6, 47], [12.4, 47]], 0xf4f0fa, 0.9, 1);
       g.lineStyle(0.8, BRASS, 1);
       g.lineBetween(13.2, 41, 22.8, 41);
-      // Candle bundle with a flame in hand.
-      sleeve(g, cloak, 28.6, 30.4);
-      for (const [x, h] of [[26.4, 8.2], [28.6, 9.6], [30.8, 7.6]] as const) {
+      break;
+    }
+  }
+}
+
+/** Sleeve from the shoulder (0, 0) to a hand at (hx, hy), in the weapon's local frame. */
+function arm(g: G, cloak: number, hx: number, hy: number): void {
+  poly(g, [[-1.5, -2.8], [hx, hy - 2.1], [hx, hy + 2.1], [-1.5, 2.8]], tone(cloak, -6), 1, 1.4);
+  poly(g, [[-1.5, -2.8], [hx, hy - 2.1], [hx, hy - 1], [-1.5, -1.6]], tone(cloak, 40), 0.7);
+}
+
+/**
+ * The weapon arm of a soldier, drawn pointing right with the shoulder at the pivot. The scene
+ * rotates it toward the target, kicks it back on every shot and plays the role's own motion.
+ */
+export function drawWeaponArm(g: G, kind: WatchmanKind): void {
+  g.scaleCanvas(UNIT_K, UNIT_K);
+  g.translateCanvas(WEAPON_PIVOT_X, WEAPON_H / 2);
+  const accent = { lamplighter: 0xffc766, bellringer: 0xd8b4fe, mothHunter: 0x8fd0ff, tinker: 0xff8a5c, chandler: 0x8ff0a4 }[kind];
+  const cloak = { lamplighter: 0x4a3a62, bellringer: 0x5a4682, mothHunter: 0x3a5068, tinker: 0x6a4636, chandler: 0xd2cee4 }[kind];
+  const WOOD = 0x6a4a30;
+  switch (kind) {
+    case 'lamplighter': {
+      // Brass lamp-gun: stock, barrel, muzzle ring and a lit lantern riding on top.
+      poly(g, [[-3, -1.2], [7, -2.2], [7, 2.6], [-2, 5.4]], WOOD, 1, 1.2);
+      arm(g, cloak, 8, 2);
+      bar(g, 5, -2.2, 19, 3.8, BRASS);
+      bar(g, 22.6, -3, 2.4, 5.4, tone(BRASS, -22));
+      g.fillStyle(accent, 0.25);
+      g.fillCircle(14, -7.4, 7);
+      g.fillStyle(INK, 1);
+      g.fillRoundedRect(10.6, -11.6, 6.8, 8.8, 1.4);
+      g.fillStyle(tone(accent, -20), 1);
+      g.fillRoundedRect(11.4, -10.6, 5.2, 6.8, 1);
+      g.fillStyle(0xfff0c2, 1);
+      g.fillRoundedRect(12.4, -9.6, 3.2, 4.6, 1.2);
+      g.fillStyle(0xffffff, 0.9);
+      g.fillRect(12.9, -9, 1, 1.8);
+      orb(g, 8, 1.8, 2.1, 0x3a2e34);
+      break;
+    }
+    case 'mothHunter': {
+      // Long rifle: wooden stock, steel barrel, scope with a glowing lens.
+      poly(g, [[-5, 0.4], [10, -0.6], [10, 3.4], [-4, 4.6]], WOOD, 1, 1.2);
+      arm(g, cloak, 11, 2.6);
+      g.lineStyle(3.4, INK, 1);
+      g.lineBetween(9, 0.8, 38.6, 0.8);
+      g.lineStyle(2, STEEL, 1);
+      g.lineBetween(9, 0.8, 38.6, 0.8);
+      g.lineStyle(0.6, 0xffffff, 0.8);
+      g.lineBetween(9, 0.2, 38.6, 0.2);
+      g.fillStyle(INK, 1);
+      g.fillRoundedRect(14, -5.4, 11, 4, 1.4);
+      g.fillStyle(0x3a4c68, 1);
+      g.fillRoundedRect(14.7, -4.8, 9.6, 2.8, 1);
+      g.fillStyle(accent, 1);
+      g.fillCircle(25.2, -3.4, 1.2);
+      orb(g, 12, 2.8, 2.1, 0x3a2e34);
+      break;
+    }
+    case 'tinker': {
+      // Brass flask launcher with a glass flask of oil loaded in its mouth.
+      arm(g, cloak, 8, 3.4);
+      bar(g, 3, -3.4, 15, 6.8, BRASS);
+      bar(g, 9.6, -4, 1.8, 8, tone(BRASS, -25));
+      bar(g, 15.4, -4, 1.8, 8, tone(BRASS, -25));
+      g.fillStyle(INK, 1);
+      g.fillCircle(21, 0, 3.9);
+      g.fillStyle(0xdff6ff, 0.4);
+      g.fillCircle(21, 0, 3.2);
+      g.fillStyle(accent, 0.95);
+      g.fillCircle(21, 0.7, 2.4);
+      g.fillStyle(0xffffff, 0.85);
+      g.fillCircle(19.8, -1, 0.8);
+      orb(g, 8, 3.6, 2.1, 0x3a2e34);
+      break;
+    }
+    case 'bellringer': {
+      // Brass handbell held out and swung; it hangs from the hand.
+      arm(g, cloak, 9, -1);
+      g.fillStyle(INK, 1);
+      g.fillRect(8, -2.6, 2, 5.2);
+      poly(g, [[9, 2], [4.6, 11.4], [13.4, 11.4]], BRASS, 1, 1.5);
+      poly(g, [[9, 2.4], [5.2, 10.8], [9, 10.8]], tone(BRASS, -28), 0.8);
+      poly(g, [[8.2, 3.6], [6.2, 9.4], [7.2, 9.4]], 0xfff0c2, 0.8);
+      g.fillStyle(INK, 1);
+      g.fillRect(3.8, 11, 10.4, 2.2);
+      g.fillStyle(tone(BRASS, 25), 1);
+      g.fillRect(4.2, 11.4, 9.6, 1.2);
+      orb(g, 9, 14.8, 1.7, 0x6a5a3a);
+      orb(g, 9, -1.4, 2.1, 0x3a2e34);
+      break;
+    }
+    case 'chandler': {
+      // A bundle of lit candles held up in a raised hand.
+      arm(g, cloak, 8, -3);
+      for (const [x, h] of [[6.6, 8.4], [9, 10.4], [11.4, 7.8]] as const) {
         g.fillStyle(INK, 1);
-        g.fillRect(x - 1.4, 31 - h + 3, 2.8, h);
+        g.fillRect(x - 1.5, -3 - h, 3, h);
         g.fillStyle(0xf4f0fa, 1);
-        g.fillRect(x - 0.8, 31.6 - h + 3, 1.6, h - 1);
+        g.fillRect(x - 0.9, -2.4 - h, 1.8, h - 1);
+        g.fillStyle(0xcfc8e0, 1);
+        g.fillRect(x + 0.1, -2.4 - h, 0.8, h - 1);
         g.fillStyle(accent, 0.95);
-        g.fillEllipse(x, 31 - h + 2.2, 2.2, 3);
+        g.fillEllipse(x, -3.8 - h, 2.4, 3.4);
+        g.fillStyle(0xffffff, 1);
+        g.fillEllipse(x, -3.4 - h, 1, 1.8);
       }
-      hand(g, 28.6, 33);
+      orb(g, 9, -2.6, 2.1, 0x3a2e34);
       break;
     }
   }
