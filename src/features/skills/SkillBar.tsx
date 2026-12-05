@@ -6,7 +6,7 @@ import { t, type StringKey } from '@/i18n';
 import type { SkillId } from '@/types/game';
 
 /**
- * One equipped skill slot, icon only: a dark sweep shows the cooldown, the ring glows when ready,
+ * One equipped skill slot, icon only: the slot's background fills with the skill colour as it recharges, the ring glows when ready,
  * and a burst ring flies outward when the skill fires. Targeted skills arm the aim overlay.
  */
 function SkillSlot({ slot, aiming, onAim }: { slot: number; aiming: SkillId | null; onAim: (id: SkillId | null) => void }) {
@@ -23,12 +23,12 @@ function SkillSlot({ slot, aiming, onAim }: { slot: number; aiming: SkillId | nu
   }, [ready]);
 
   if (!id) {
-    return <div className="h-16 flex-1 rounded-2xl border border-dashed border-white/10 bg-white/[0.03]" aria-label={t('skill.empty')} />;
+    return <div className="h-16 min-w-0 flex-1 basis-0 rounded-2xl border border-dashed border-white/10 bg-white/[0.03]" aria-label={t('skill.empty')} />;
   }
   const def = SKILLS[id];
   const color = SKILL_COLOR[id];
   const armed = aiming === id;
-  const sweep = Math.round((remaining / def.cooldown) * 100);
+  const charged = Math.round((1 - remaining / def.cooldown) * 100); // how full the slot is, 0..100
   const press = () => {
     if (!ready) return;
     if (def.targeted) onAim(armed ? null : id);
@@ -44,20 +44,21 @@ function SkillSlot({ slot, aiming, onAim }: { slot: number; aiming: SkillId | nu
       disabled={!ready}
       onClick={press}
       style={{ '--glow': color, borderColor: ready || armed ? color : 'rgba(255,255,255,0.12)' } as CSSProperties}
-      className={`relative h-16 flex-1 overflow-visible rounded-2xl border-2 bg-gradient-to-b from-white/15 to-black/30 transition active:scale-90 ${ready ? 'animate-skill-ready' : ''} ${armed ? 'scale-105 ring-2 ring-sky-300' : ''}`}
+      className={`relative h-16 min-w-0 flex-1 basis-0 overflow-visible rounded-2xl border-2 bg-gradient-to-b from-white/15 to-black/30 transition active:scale-90 ${ready ? 'animate-skill-ready' : ''} ${armed ? 'scale-105 ring-2 ring-sky-300' : ''}`}
     >
+      {/* The cooldown is the slot's own background filling up from the bottom in the skill colour. */}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[0.85rem]">
+        <span
+          className="absolute inset-x-0 bottom-0 transition-[height] duration-200 ease-linear"
+          style={{ height: `${ready ? 100 : charged}%`, background: `linear-gradient(to top, ${color}${ready ? '55' : '88'}, ${color}22)` }}
+        />
+      </span>
       {burst > 0 && <span key={burst} className="animate-skill-burst pointer-events-none absolute inset-0 rounded-2xl border-4" style={{ borderColor: color }} />}
-      <span className={`grid h-full place-items-center ${ready ? '' : 'opacity-45 saturate-50'}`}>
+      <span className={`relative grid h-full place-items-center ${ready ? '' : 'opacity-60 saturate-50'}`}>
         <span key={`i${burst}`} className={burst > 0 ? 'animate-icon-pop' : ''}>
           <SkillIcon id={id} size={38} />
         </span>
       </span>
-      {!ready && (
-        <>
-          <span className="pointer-events-none absolute inset-0 rounded-[0.85rem]" style={{ background: `conic-gradient(rgba(5,4,12,0.7) ${sweep}%, transparent 0)` }} />
-          <span className="absolute inset-0 grid place-items-center text-base font-extrabold text-white [text-shadow:0_1px_3px_#000]">{Math.ceil(remaining)}</span>
-        </>
-      )}
     </button>
   );
 }

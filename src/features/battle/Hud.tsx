@@ -30,7 +30,7 @@ function MenuButton({ onMenu }: { onMenu: () => void }) {
       type="button"
       data-testid="hud-menu"
       aria-label={t('menu.home')}
-      className="pointer-events-auto absolute left-3 top-[4.5rem] grid h-9 w-9 place-items-center rounded-full bg-black/45 text-slate-100 backdrop-blur-sm active:scale-90"
+      className="pointer-events-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-black/50 text-slate-100 backdrop-blur-sm active:scale-90"
       onClick={onMenu}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2.800" strokeLinecap="round" /></svg>
@@ -45,7 +45,8 @@ export function Hud({ onMenu }: { onMenu: () => void }) {
   const hpRatio = useSessionSelector((s) => Math.round((s.towerHp / towerMaxHp(s.upgrades)) * 100) / 100);
   const boss = isBossWave(wave);
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <MenuButton onMenu={onMenu} />
       <div className="flex items-center gap-1.5 rounded-full bg-black/50 py-1 pl-1.5 pr-3.5 backdrop-blur-sm" role="status" aria-label={t('hud.coins')}>
         <CoinIcon size={26} />
         <span className="text-lg font-extrabold leading-none text-amber-300" data-testid="coins">{coins}</span>
@@ -62,7 +63,6 @@ export function Hud({ onMenu }: { onMenu: () => void }) {
         <TowerIcon size={26} />
         <ProgressBar value={hpRatio} color={hpRatio < 0.3 ? 'bg-rose-500' : 'bg-rose-400'} />
       </div>
-      <MenuButton onMenu={onMenu} />
       <MuteButton />
     </header>
   );

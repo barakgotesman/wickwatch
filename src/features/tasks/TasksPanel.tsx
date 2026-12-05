@@ -140,11 +140,11 @@ export function TasksButton({ onOpen }: { onOpen: () => void }) {
       data-ready={ready}
       aria-label={t('task.open')}
       onClick={onOpen}
-      className={`relative grid h-16 w-16 shrink-0 place-items-center rounded-2xl border-2 bg-gradient-to-b from-white/15 to-black/30 transition active:scale-90 ${ready > 0 ? 'animate-skill-ready border-amber-300' : 'border-white/15'} ${pulse ? 'animate-icon-pop' : ''}`}
+      className={`pointer-events-auto absolute right-3 top-[7.5rem] z-10 grid h-9 w-9 place-items-center rounded-full bg-black/45 backdrop-blur-sm transition active:scale-90 ${ready > 0 ? 'animate-skill-ready ring-2 ring-amber-300' : ''} ${pulse ? 'animate-icon-pop' : ''}`}
       style={{ '--glow': '#fbbf24' } as React.CSSProperties}
     >
-      <ScrollIcon size={38} />
-      {ready > 0 && <span className="animate-badge-bounce absolute -right-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full border-2 border-[#0e0c1a] bg-amber-400 px-1 text-[12px] font-black text-[#2b1c05]">{ready}</span>}
+      <ScrollIcon size={22} />
+      {ready > 0 && <span className="animate-badge-bounce absolute -left-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[#0e0c1a] bg-amber-400 px-0.5 text-[10px] font-black text-[#2b1c05]">{ready}</span>}
     </button>
   );
 }
